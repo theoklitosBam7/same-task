@@ -1,0 +1,35 @@
+name: Publish
+
+# Publishes the site that the checks built, for each push to main.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push waits, so that it does not stop a deployment that has started.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

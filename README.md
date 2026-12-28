@@ -2,7 +2,7 @@
 
 Several AI models get the same task, and every result is published. Visitors grade the results blind, then see the model, the time and the cost behind each one.
 
-The site is static, and grades stay in the visitor's browser.
+The site is at https://theoklitosbam7.github.io/same-task/. It is static, and grades stay in the visitor's browser.
 
 ## Run it
 
@@ -13,6 +13,8 @@ pnpm install
 pnpm dev       # http://localhost:4321/same-task/
 pnpm build     # type check, build, then check the public files
 ```
+
+Each push to `main` publishes the site to GitHub Pages, if the checks in `.github/workflows/checks.yml` pass.
 
 ## Add an experiment
 
@@ -69,3 +71,5 @@ A review holds the grades of one model or person for every run, under `reviews` 
 ## License
 
 The code of the site is under the [MIT License](LICENSE). The results in `experiments/` are the output of AI models.
+
+Six of the decks in `explain-dromograph-six-slides` contain code from the slide template of [visual-explainer](https://github.com/nicobailon/visual-explainer), copyright (c) 2025 Nico Bailon, under the [MIT License](public/licenses/visual-explainer.txt).

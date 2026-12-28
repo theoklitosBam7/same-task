@@ -34,4 +34,4 @@ Letters are random for each visitor and stored in their browser with their grade
 
 Astro runs one dev server and one preview server per project. If one is already running, use it and leave it running. Stop only a server that you started.
 
-Commit, push or publish only when the user asks.
+Commit or push only when the user asks. A push to `main` publishes the site. `main` accepts only signed commits and no force push, so fix a mistake with a new commit.
