@@ -1,0 +1,70 @@
+<!doctype html>
+<!--
+  The source of public/social.png, the image for links to the home page.
+  After a change, open this file in a browser window of 1200×630 and save a screenshot.
+  src/pages/social/[experiment].jpg.ts puts previews in the frames, so keep both in step.
+-->
+<meta charset="utf-8" />
+<title>Same Task</title>
+<style>
+  @font-face {
+    font-family: Letter;
+    font-weight: 100 900;
+    src: url("../node_modules/@fontsource-variable/big-shoulders-stencil/files/big-shoulders-stencil-latin-wght-normal.woff2");
+  }
+
+  @font-face {
+    font-family: Text;
+    font-weight: 400 900;
+    src: url("../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2");
+  }
+
+  body {
+    position: relative;
+    width: 1200px;
+    height: 630px;
+    margin: 0;
+    background: #e8edf3;
+    color: #17212f;
+  }
+
+  .brand {
+    position: absolute;
+    top: 99px;
+    left: 50px;
+    font: 800 54px/1 Letter;
+  }
+
+  h1 {
+    position: absolute;
+    bottom: 99px;
+    left: 50px;
+    width: 350px;
+    margin: 0;
+    font: 750 50px/1.05 Text;
+    letter-spacing: -0.03em;
+  }
+
+  .frames {
+    position: absolute;
+    top: 106px;
+    left: 430px;
+    display: grid;
+    grid-template-columns: repeat(3, 230px);
+    grid-auto-rows: 129px;
+    gap: 15px;
+  }
+
+  .frames span {
+    display: grid;
+    place-items: center;
+    background: #f8fafc;
+    font: 800 76px/1 Letter;
+  }
+</style>
+<div class="brand">Same Task</div>
+<h1>Judge the work before you see who made it</h1>
+<div class="frames">
+  <span>A</span><span>B</span><span>C</span><span>D</span><span>E</span
+  ><span>F</span><span>G</span><span>H</span><span>J</span>
+</div>

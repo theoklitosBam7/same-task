@@ -5,10 +5,15 @@ import { sitePath } from "@/lib/experiments";
 
 interface Props {
   description: string;
+  /** The path of the image for shared links, 1200×630. */
+  image?: string;
   title: string;
 }
 
-const { description, title } = Astro.props;
+const { description, image = sitePath("social.png"), title } = Astro.props;
+// Other sites need full addresses.
+const pageAddress = new URL(Astro.url.pathname, Astro.site).toString();
+const imageAddress = new URL(image, Astro.site).toString();
 ---
 
 <!doctype html>
@@ -28,10 +33,20 @@ const { description, title } = Astro.props;
       media="(prefers-color-scheme: dark)"
       name="theme-color"
     />
-    <link
-      href={new URL(Astro.url.pathname, Astro.site).toString()}
-      rel="canonical"
+    <link href={pageAddress} rel="canonical" />
+    <meta content="website" property="og:type" />
+    <meta content="Same Task" property="og:site_name" />
+    <meta content={title} property="og:title" />
+    <meta content={description} property="og:description" />
+    <meta content={pageAddress} property="og:url" />
+    <meta content={imageAddress} property="og:image" />
+    <meta content="1200" property="og:image:width" />
+    <meta content="630" property="og:image:height" />
+    <meta
+      content="Judge the work before you see who made it"
+      property="og:image:alt"
     />
+    <meta content="summary_large_image" name="twitter:card" />
     <link href={sitePath("favicon.svg")} rel="icon" type="image/svg+xml" />
     <script is:inline>
       document.documentElement.classList.add("has-js");

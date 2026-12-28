@@ -6,7 +6,7 @@ A static site where visitors grade the results of several AI models **blind**, t
 
 Until a visitor opens the results page, a run is only a letter and its six-character `code`. The home page, the grading page and every file they load must stay free of model names, harness names and run folder names.
 
-`scripts/check-dist.ts` fails the build when one of them has such a name. When a page starts to load files from a new place, add that place to `blindFiles` in the script.
+`scripts/check-dist.ts` fails the build when one of them has such a name. When a page starts to load files from a new place, add that place to `blindFiles` in the script. It reads only text, so look at each new or changed image yourself, such as the ones for shared links in `dist/social/`.
 
 Letters are random for each visitor and stored in their browser with their grades, under the experiment's folder name and the run codes. Keep both unchanged after an experiment is published, or visitors lose their grades.
 
@@ -24,6 +24,7 @@ Letters are random for each visitor and stored in their browser with their grade
 - Scripts in the browser import from `src/lib/grades.ts`, `letters.ts` and `format.ts`. Importing values from `schema.ts` or `experiments.ts` would send the validator to every visitor.
 - Node runs `scripts/*.ts` directly, without the `@/` alias. `schema.ts` and what it imports therefore use relative paths that end in `.ts`.
 - Colors are `light-dark()` tokens in `src/styles/global.css`, because the theme button switches only `color-scheme`.
+- The image for shared links repeats the name, heading, fonts and light colors of the home page. When one of them changes, make `public/social.png` again from `scripts/social.html`. The build adds the previews of each experiment to it.
 - Links to other sites open in a new tab. Links inside the site do not.
 
 ## Verify

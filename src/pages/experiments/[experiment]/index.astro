@@ -35,7 +35,11 @@ const slides = Array.from({ length: preview.count }, (_, index) => index + 1);
 const resultsPath = sitePath(`experiments/${experiment.id}/results/`);
 ---
 
-<Page description={summary} title={`${title} | Same Task`}>
+<Page
+  description={summary}
+  image={sitePath(`social/${experiment.id}.jpg`)}
+  title={`${title} | Same Task`}
+>
   <div
     class="wrap judge"
     data-count={preview.count}
