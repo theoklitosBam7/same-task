@@ -1,0 +1,29 @@
+{
+  "code": "d6fd04",
+  "name": "Hy4 Flash",
+  "modelId": "opencode-go/hy4-flash",
+  "harness": "OpenCode",
+  "harnessVersion": "2.6.7",
+  "effort": "high",
+  "startedAt": "2026-12-28T15:26:11.658Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here.",
+  "durationSeconds": 563.2,
+  "requests": 49,
+  "tokens": {
+    "input": 4703242,
+    "cacheRead": 4568832,
+    "cacheWrite": 0,
+    "output": 39628,
+    "reasoning": 16187,
+    "largestContext": 128950
+  },
+  "listCostUsd": 0.0343,
+  "basePrices": {
+    "input": 0.07,
+    "cacheRead": 0.003,
+    "output": 0.281
+  },
+  "skills": ["visual-explainer"],
+  "selfCheck": "Looked at many previews while it fixed the layout",
+  "followUps": 1
+}

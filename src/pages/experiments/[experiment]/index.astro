@@ -1,0 +1,492 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import GradeButtons from "@/components/GradeButtons.astro";
+import LiveViewer from "@/components/LiveViewer.astro";
+import Page from "@/layouts/Page.astro";
+import {
+  getExperiments,
+  getRuns,
+  outputPath,
+  previewPath,
+  sitePath,
+} from "@/lib/experiments";
+import { countWord } from "@/lib/format";
+import { GRADE_LABELS, GRADES } from "@/lib/grades";
+import { letterFor } from "@/lib/letters";
+
+export const getStaticPaths = (async () =>
+  Promise.all(
+    (await getExperiments()).map(async (experiment) => ({
+      params: { experiment: experiment.id },
+      // Only codes: this page must not contain anything about the models.
+      props: {
+        codes: (await getRuns(experiment.id)).map((run) => run.code),
+        experiment,
+      },
+    })),
+  )) satisfies GetStaticPaths;
+
+const { codes, experiment } = Astro.props;
+const { liveHint, outputNoun, preview, subject, summary, task, title } =
+  experiment.data;
+const count = countWord(codes.length);
+const slides = Array.from({ length: preview.count }, (_, index) => index + 1);
+const resultsPath = sitePath(`experiments/${experiment.id}/results/`);
+---
+
+<Page description={summary} title={`${title} | Same Task`}>
+  <div
+    class="wrap judge"
+    data-count={preview.count}
+    data-files={sitePath(`outputs/${experiment.id}/`)}
+    data-judge={experiment.id}
+    data-noun={preview.noun}
+    data-output={outputNoun.one}
+  >
+    <div class="intro">
+      <h1>{title}</h1>
+      <div>
+        <p>
+          {summary}{" "}
+          {subject && (
+            <a href={subject.href} rel="noopener" target="_blank">
+              Open {subject.name}
+            </a>
+          )}
+        </p>
+        <details>
+          <summary>Read the task</summary>
+          <blockquote>{task}</blockquote>
+        </details>
+      </div>
+    </div>
+
+    <noscript>
+      <p>
+        Grading needs JavaScript. You can still open each {outputNoun.one} and{" "}
+        <a href={resultsPath}>see the results</a>.
+      </p>
+    </noscript>
+
+    <div class="workspace" data-workspace>
+      <div class="rail">
+        <ol
+          aria-label={`The ${count} ${outputNoun.many}`}
+          class="lineup"
+          data-lineup
+        >
+          {codes.map((code, index) => (
+            <li data-code={code}>
+              <a
+                aria-label={`${outputNoun.one} ${letterFor(index)}`}
+                data-tile
+                href={outputPath(experiment.id, code)}
+              >
+                <img
+                  alt=""
+                  height="720"
+                  src={previewPath(experiment.id, code, preview.cover)}
+                  width="1280"
+                />
+                <span class="tag">
+                  <span class="letter" data-letter>
+                    {letterFor(index)}
+                  </span>
+                  <svg aria-hidden="true" class="mark">
+                    <use />
+                  </svg>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+
+        <div class="options">
+          <label>
+            Compare with
+            <select data-compare name="compare">
+              <option value="">nothing</option>
+            </select>
+          </label>
+          <p>
+            <span aria-live="polite" data-progress>
+              0 of {codes.length} graded
+            </span>
+            <button class="plain" data-clear hidden type="button">
+              Clear grades
+            </button>
+          </p>
+          <a class="action" data-results href={resultsPath}>
+            Skip to the results
+          </a>
+        </div>
+      </div>
+
+      <section aria-label="Grading" class="stage">
+        <div class="panes">
+          {["main", "second"].map((pane) => (
+            <article data-pane={pane} hidden={pane === "second"}>
+              <button class="picture" data-open-live type="button">
+                <img alt="" data-preview height="720" width="1280" />
+              </button>
+              <div class="verdict">
+                <span class="letter" data-pane-letter />
+                <GradeButtons target={pane} />
+                <button class="action" data-open-live type="button">
+                  Open live
+                </button>
+                {pane === "main" && (
+                  <button class="action action-main" data-next type="button">
+                    Next {outputNoun.one}
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {preview.count > 1 && (
+          <ol aria-label={`${preview.noun}s`} class="slides" data-slides>
+            {slides.map((slide) => (
+              <li>
+                <button
+                  aria-label={`${preview.noun} ${slide}`}
+                  data-slide={slide}
+                  type="button"
+                >
+                  <img alt="" height="720" width="1280" />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <p class="keys">
+          Keys: <kbd>←</kbd> <kbd>→</kbd> change the{" "}
+          {preview.noun.toLowerCase()},{" "}
+          {GRADES.map((grade, index) => (
+            <>
+              <kbd>{index + 1}</kbd> {GRADE_LABELS[grade]},{" "}
+            </>
+          ))}
+          <kbd>N</kbd> opens the next {outputNoun.one}.
+        </p>
+      </section>
+    </div>
+
+    <LiveViewer canGrade hint={liveHint} noun={outputNoun.one} />
+  </div>
+</Page>
+
+<script>
+  import { startJudging } from "@/scripts/judge";
+
+  startJudging(document.querySelector<HTMLElement>("[data-judge]")!);
+</script>
+
+<style>
+  .judge {
+    display: grid;
+    gap: 1.3rem;
+  }
+
+  .judge > * {
+    min-width: 0;
+  }
+
+  .intro {
+    display: grid;
+    gap: 0.5rem 3rem;
+    align-items: baseline;
+  }
+
+  .intro h1 {
+    max-width: none;
+    font-size: clamp(1.6rem, 3vw, 2.1rem);
+    letter-spacing: -0.02em;
+  }
+
+  .intro p {
+    display: inline;
+    margin-right: 0.5rem;
+  }
+
+  details {
+    display: inline;
+  }
+
+  summary {
+    display: inline;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  blockquote {
+    margin: 0.6rem 0 0;
+    padding: 0.9rem 1.1rem;
+    background: var(--sheet);
+  }
+
+  .workspace,
+  .rail,
+  .stage {
+    display: grid;
+    gap: 0.9rem;
+    min-width: 0;
+    align-content: start;
+  }
+
+  .lineup {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(2.2rem, 1fr));
+    gap: 0.3rem;
+    list-style: none;
+  }
+
+  /* The letters are random, so show them only in their final order. */
+  :global(.has-js) .lineup:not([data-ready]) {
+    visibility: hidden;
+  }
+
+  :global(html:not(.has-js)) :is(.stage, .options) {
+    display: none;
+  }
+
+  .lineup a {
+    display: block;
+    text-decoration: none;
+  }
+
+  /* A row of letters on small screens and in a comparison. */
+  .lineup img {
+    display: none;
+  }
+
+  .lineup a:hover .tag {
+    background: color-mix(in srgb, var(--ink) 12%, var(--sheet));
+  }
+
+  .lineup [aria-current] {
+    box-shadow: 0 0 0 3px var(--ink);
+  }
+
+  .tag {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 3.9rem;
+    background: var(--sheet);
+    font-size: 1.7rem;
+  }
+
+  .tag .mark {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 11;
+  }
+
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem 1.2rem;
+  }
+
+  .options .plain {
+    margin-left: 0.6rem;
+  }
+
+  select {
+    margin-left: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+    background-color: var(--sheet);
+  }
+
+  .panes {
+    display: grid;
+    gap: 1rem;
+  }
+
+  article {
+    container-type: inline-size;
+    min-width: 0;
+    background: var(--sheet);
+  }
+
+  .picture {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+    touch-action: pan-y;
+  }
+
+  .picture img {
+    width: 100%;
+  }
+
+  .verdict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.6rem 0.8rem;
+  }
+
+  .verdict > .letter {
+    min-width: 2.1rem;
+    margin-right: auto;
+    font-size: 2.9rem;
+  }
+
+  .slides {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 7rem);
+    gap: 0.6rem;
+    list-style: none;
+  }
+
+  .slides button {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--sheet);
+    cursor: pointer;
+  }
+
+  .slides button:hover {
+    box-shadow: 0 0 0 2px var(--rule);
+  }
+
+  .slides [aria-current] {
+    /* The gap keeps the ring visible around a dark slide. */
+    box-shadow:
+      0 0 0 2px var(--table),
+      0 0 0 5px var(--ink);
+  }
+
+  .keys {
+    display: none;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  kbd {
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--sheet);
+    font: inherit;
+  }
+
+  @media (max-width: 63.99rem) {
+    /* The slide comes before the options. */
+    .rail {
+      display: contents;
+    }
+
+    .options {
+      order: 3;
+    }
+
+    .stage {
+      order: 2;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    /* The grades get their own row under the letter and the buttons. */
+    .verdict :global(.grades) {
+      order: 3;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .intro {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    .workspace:not([data-compared]) {
+      /* The stage gets the largest slide that leaves the grades on the screen. */
+      --stage: max(34rem, calc((100dvh - 23.5rem) * 16 / 9));
+      grid-template-columns:
+        min(var(--stage), 100% - 18.5rem)
+        minmax(0, 1fr);
+      gap: 1.5rem;
+    }
+
+    .workspace:not([data-compared]) .rail {
+      order: 2;
+    }
+
+    .workspace:not([data-compared]) .lineup {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.6rem;
+    }
+
+    .workspace:not([data-compared]) .lineup img {
+      display: block;
+    }
+
+    .workspace:not([data-compared]) .tag {
+      flex-direction: row;
+      height: 3rem;
+    }
+
+    .workspace:not([data-compared]) .tag .mark {
+      width: 1.2rem;
+      height: 1.2rem;
+    }
+
+    /* Only the ring goes around the letter, because the others would hide it. */
+    .workspace:not([data-compared]) .tag .mark[data-mark="strong"] {
+      position: absolute;
+      width: 2.6rem;
+      height: 2.6rem;
+      stroke-width: 6;
+    }
+
+    .workspace[data-compared] .panes {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (min-width: 64rem) and (hover: hover) {
+    .keys {
+      display: block;
+    }
+  }
+
+  /* A narrow pane keeps the grades and the buttons on one line. */
+  @media (min-width: 40.01rem) {
+    @container (max-width: 50rem) {
+      .verdict {
+        gap: 0.4rem;
+        padding-inline: 0.5rem;
+      }
+
+      .verdict .action,
+      .verdict :global([data-grade]) {
+        gap: 0.35rem;
+        padding-inline: 0.55rem;
+      }
+    }
+
+    @container (max-width: 44rem) {
+      .verdict :global(small) {
+        display: none;
+      }
+    }
+  }
+</style>

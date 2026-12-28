@@ -1,0 +1,720 @@
+---
+import type { GetStaticPaths } from "astro";
+
+import LiveViewer from "@/components/LiveViewer.astro";
+import Page from "@/layouts/Page.astro";
+import {
+  getExperiments,
+  getRuns,
+  outputPath,
+  previewPath,
+  sitePath,
+} from "@/lib/experiments";
+import { duration, longDate, money, tokens } from "@/lib/format";
+import { GRADE_LABELS, GRADES } from "@/lib/grades";
+
+export const getStaticPaths = (async () =>
+  Promise.all(
+    (await getExperiments()).map(async (experiment) => ({
+      params: { experiment: experiment.id },
+      props: { experiment, runs: await getRuns(experiment.id) },
+    })),
+  )) satisfies GetStaticPaths;
+
+const { experiment, runs: unsortedRuns } = Astro.props;
+const { date, limits, liveHint, outputNoun, preview, reviews, title } =
+  experiment.data;
+const runs = unsortedRuns.toSorted(
+  (a, b) => a.durationSeconds - b.durationSeconds,
+);
+const judgePath = sitePath(`experiments/${experiment.id}/`);
+const unique = (values: string[]) => [...new Set(values)].sort();
+
+const measures = [
+  {
+    format: duration,
+    key: "time",
+    label: "Time (min:s)",
+    valueOf: (run: (typeof runs)[number]) => run.durationSeconds,
+  },
+  {
+    format: money,
+    key: "cost",
+    label: "Cost",
+    valueOf: (run: (typeof runs)[number]) => run.listCostUsd,
+  },
+  {
+    format: tokens,
+    key: "output",
+    label: "Output tokens",
+    valueOf: (run: (typeof runs)[number]) => run.tokens.output,
+  },
+].map((measure) => ({
+  ...measure,
+  largest: Math.max(...runs.map(measure.valueOf)),
+}));
+---
+
+<Page
+  description={`The model, time and cost behind each ${outputNoun.one}.`}
+  title={`Results: ${title} | Same Task`}
+>
+  <div class="wrap results" data-results-for={experiment.id}>
+    <section class="intro">
+      <h1>Who made which {outputNoun.one}</h1>
+      <p class="lead">
+        {title}, {longDate(date)}. Cost is the public API price for the tokens,
+        not a bill.
+      </p>
+      <div class="choice" data-ungraded>
+        <p>
+          You have not graded any {outputNoun.many} yet. The names below will
+          spoil a blind comparison.
+        </p>
+        <a class="action action-main" href={judgePath}>
+          Grade them first
+        </a>
+      </div>
+      <p data-graded hidden>
+        <span data-verdict /> <a href={judgePath}>Change your grades</a>
+      </p>
+    </section>
+
+    <ol class="reveal" data-reveal>
+      {runs.map((run) => (
+        <li data-code={run.code}>
+          <a
+            data-live-name={run.name}
+            href={outputPath(experiment.id, run.code)}
+          >
+            <img
+              alt={`Open the ${outputNoun.one} by ${run.name}`}
+              height="720"
+              loading="lazy"
+              src={previewPath(experiment.id, run.code, preview.cover)}
+              width="1280"
+            />
+          </a>
+          <div class="caption">
+            <span class="tag" hidden>
+              <span class="letter" data-letter />
+              <svg aria-hidden="true" class="mark">
+                <use />
+              </svg>
+            </span>
+            <strong translate="no">{run.name}</strong>
+          </div>
+          <span class="soft">
+            {duration(run.durationSeconds)} min, {money(run.listCostUsd)}
+          </span>
+          <a class="evidence-link" href={`#${run.slug}`}>
+            Run details<span class="hidden-text"> for {run.name}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+
+    <section data-plot hidden>
+      <div class="heading">
+        <h2>
+          Your grades against <span data-axis-name>cost</span>
+        </h2>
+        <div aria-label="Compare your grades with" class="switch" role="group">
+          <button aria-pressed="true" data-axis="cost" type="button">
+            Cost
+          </button>
+          <button aria-pressed="false" data-axis="time" type="button">
+            Time
+          </button>
+        </div>
+      </div>
+      <div class="plot" data-bands></div>
+      <p class="soft" data-axis-note></p>
+    </section>
+
+    <section>
+      <div class="heading">
+        <h2>All the numbers</h2>
+        <div class="filters">
+          <label>
+            Harness
+            <select data-filter="harness">
+              <option value="">all</option>
+              {unique(runs.map((run) => run.harness)).map((name) => (
+                <option>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Effort
+            <select data-filter="effort">
+              <option value="">all</option>
+              {unique(runs.map((run) => run.effort)).map((name) => (
+                <option>{name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div
+        aria-label="All the numbers"
+        class="scroll"
+        role="region"
+        tabindex="0"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th aria-sort="none">
+                <button data-sort="name" type="button">
+                  Model
+                </button>
+              </th>
+              <th aria-sort="none" data-grade-column hidden>
+                <button data-sort="grade" type="button">
+                  Your grade
+                </button>
+              </th>
+              {measures.map(({ key, label }) => (
+                <th
+                  aria-sort={key === "time" ? "ascending" : "none"}
+                  class="measure"
+                >
+                  <button data-sort={key} type="button">
+                    {label}
+                  </button>
+                </th>
+              ))}
+              <th aria-sort="none" class="number">
+                <button data-sort="input" type="button">
+                  Input tokens
+                </button>
+              </th>
+              <th aria-sort="none" class="number">
+                <button data-sort="requests" type="button">
+                  Requests
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((run) => (
+              <tr
+                data-code={run.code}
+                data-cost={run.listCostUsd}
+                data-effort={run.effort}
+                data-harness={run.harness}
+                data-input={run.tokens.input}
+                data-name={run.name}
+                data-output={run.tokens.output}
+                data-requests={run.requests}
+                data-time={run.durationSeconds}
+              >
+                <th scope="row">
+                  <a href={`#${run.slug}`}>{run.name}</a>
+                  <span class="soft">
+                    {run.harness}, {run.effort} effort
+                  </span>
+                </th>
+                <td data-grade-cell data-grade-column hidden />
+                {measures.map(({ format, largest, valueOf }) => (
+                  <td>
+                    <span class="value">{format(valueOf(run))}</span>
+                    <span
+                      class="bar"
+                      style={`width:${Math.max((valueOf(run) / largest) * 100, 1).toFixed(1)}%`}
+                    />
+                  </td>
+                ))}
+                <td class="number">{tokens(run.tokens.input)}</td>
+                <td class="number">{run.requests}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p aria-live="polite" class="note" data-no-rows hidden>
+        No model has this harness and this effort.{" "}
+        <button class="plain" data-reset-filters type="button">
+          Show all models
+        </button>
+      </p>
+      <p class="soft note">
+        The harness is the app that ran the model. Effort is how much the model
+        was set to reason. Input counts the whole conversation again for every
+        request, so most of it comes from the cache at a lower price.
+      </p>
+    </section>
+
+    <section>
+      <h2>Limits of this comparison</h2>
+      <ul class="limits prose">
+        {limits.map((limit) => (
+          <li>{limit}</li>
+        ))}
+      </ul>
+    </section>
+
+    <section>
+      <h2>Run details</h2>
+      <div class="runs">
+        {runs.map((run) => (
+          <details id={run.slug}>
+            <summary>
+              <strong>{run.name}</strong>
+              <span class="soft">{run.modelId}</span>
+            </summary>
+            <div class="evidence">
+              <div>
+                <h3>Prompt</h3>
+                <blockquote>{run.prompt}</blockquote>
+                <p class="files">
+                  <a
+                    download={`${run.slug}.html`}
+                    href={outputPath(experiment.id, run.code)}
+                  >
+                    Download the original {outputNoun.one}
+                  </a>
+                  <a href={sitePath(`data/${experiment.id}/${run.slug}.json`)}>
+                    Open the raw data
+                  </a>
+                </p>
+              </div>
+              <dl>
+                <dt>Harness</dt>
+                <dd>
+                  {run.harness} {run.harnessVersion}
+                </dd>
+                <dt>Skills used</dt>
+                <dd>{run.skills.join(", ") || "none"}</dd>
+                <dt>How it checked its work</dt>
+                <dd>{run.selfCheck ?? "not recorded"}</dd>
+                <dt>Input from the cache</dt>
+                <dd>
+                  {Math.round((run.tokens.cacheRead / run.tokens.input) * 100)}%
+                </dd>
+                <dt>Reasoning in the output</dt>
+                <dd>
+                  {Math.round((run.tokens.reasoning / run.tokens.output) * 100)}
+                  %
+                </dd>
+                <dt>Largest context</dt>
+                <dd>{tokens(run.tokens.largestContext)} tokens</dd>
+                <dt>Price for a million tokens</dt>
+                <dd>
+                  ${run.basePrices.input} input, ${run.basePrices.cacheRead}{" "}
+                  cached, ${run.basePrices.output} output
+                </dd>
+              </dl>
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    {reviews.map((review) => (
+      <section>
+        <h2>What {review.by} thought</h2>
+        <div class="prose review">
+          {review.conflict && <p>{review.conflict}</p>}
+          <p>{review.method}</p>
+        </div>
+        <details>
+          <summary>Show its grades</summary>
+          {GRADES.map((grade) => (
+            <div class="graded">
+              <h3>{GRADE_LABELS[grade]}</h3>
+              <ul>
+                {runs
+                  .filter((run) => review.verdicts[run.slug]?.grade === grade)
+                  .map((run) => (
+                    <li>
+                      <strong>{run.name}.</strong>{" "}
+                      {review.verdicts[run.slug].note}{" "}
+                      <span class="soft" data-own-grade={run.code} />
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+        </details>
+      </section>
+    ))}
+
+    <LiveViewer hint={liveHint} noun={outputNoun.one} />
+  </div>
+</Page>
+
+<script>
+  import { showResults } from "@/scripts/results";
+
+  showResults(document.querySelector<HTMLElement>("[data-results-for]")!);
+</script>
+
+<style>
+  .results {
+    display: grid;
+    gap: 3.2rem;
+  }
+
+  .results > * {
+    min-width: 0;
+  }
+
+  .intro {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem 2rem;
+    padding: 1rem 1.2rem;
+    background: var(--sheet);
+  }
+
+  .soft {
+    color: var(--ink-soft);
+    font-size: 0.95rem;
+    font-weight: 400;
+  }
+
+  .reveal {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: 1.6rem 1rem;
+    list-style: none;
+  }
+
+  .reveal [data-live-name] {
+    display: block;
+  }
+
+  .reveal [data-live-name]:hover {
+    box-shadow: 0 0 0 3px var(--ink);
+  }
+
+  .evidence-link {
+    margin-left: 0.7rem;
+    font-size: 0.95rem;
+  }
+
+  .reveal strong {
+    font-size: 1.1rem;
+    font-weight: 650;
+  }
+
+  .caption {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 3rem;
+    padding-top: 0.3rem;
+  }
+
+  .tag {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 1.9rem;
+  }
+
+  .tag .mark {
+    width: 1.4rem;
+    height: 1.4rem;
+    stroke-width: 9;
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem 2rem;
+    margin-bottom: 1.2rem;
+  }
+
+  .switch {
+    display: flex;
+    border: 1.5px solid var(--ink);
+    border-radius: 3px;
+  }
+
+  .switch button {
+    padding: 0.35rem 0.9rem;
+    border: 0;
+    background: transparent;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .switch [aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--table);
+  }
+
+  .plot {
+    margin-bottom: 0.8rem;
+  }
+
+  .plot :global(.band) {
+    display: grid;
+    grid-template-columns: 5rem 1fr;
+    border-top: 1.5px solid var(--rule);
+  }
+
+  .plot :global(.band-name) {
+    padding-top: 0.6rem;
+    font-weight: 650;
+  }
+
+  .plot :global(.lane) {
+    position: relative;
+    margin-block: 0.6rem;
+  }
+
+  .plot :global(.line) {
+    position: absolute;
+    inset-block: -0.6rem;
+    border-left: 1px solid var(--rule);
+  }
+
+  .plot :global(.tick) {
+    position: absolute;
+    translate: -50%;
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  .plot :global(.point) {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding-inline: 0.05rem;
+    background: var(--table);
+    white-space: nowrap;
+    font-size: 0.95rem;
+  }
+
+  .plot :global(.point::before) {
+    content: "";
+    flex: none;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: var(--pencil);
+  }
+
+  .plot :global(.point.is-flipped) {
+    flex-direction: row-reverse;
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.2rem;
+  }
+
+  select {
+    margin-left: 0.3rem;
+    padding: 0.35rem 0.5rem;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+    background: var(--sheet);
+  }
+
+  .scroll {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    min-width: 54rem;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.65rem 1.2rem 0.65rem 0;
+    border-bottom: 1px solid var(--rule);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  tbody th {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  tbody .soft {
+    display: block;
+  }
+
+  .measure {
+    width: 16%;
+  }
+
+  thead button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-soft);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  thead button:hover,
+  [aria-sort$="ending"] button {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  [aria-sort="ascending"] button::after {
+    content: " ▲" / "";
+    font-size: 0.7em;
+  }
+
+  [aria-sort="descending"] button::after {
+    content: " ▼" / "";
+    font-size: 0.7em;
+  }
+
+  /* The model stays visible when the table scrolls to the side. */
+  tr > :first-child {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    background: var(--table);
+  }
+
+  .number {
+    text-align: right;
+  }
+
+  .value,
+  .bar {
+    display: block;
+  }
+
+  .bar {
+    height: 0.4rem;
+    margin-top: 0.35rem;
+    border-radius: 0 3px 3px 0;
+    background: var(--bar);
+  }
+
+  .note {
+    max-width: 66ch;
+    margin-top: 0.8rem;
+  }
+
+  .limits {
+    margin-top: 1rem;
+    padding-left: 1.2rem;
+  }
+
+  .limits li + li {
+    margin-top: 0.5rem;
+  }
+
+  .runs {
+    margin-top: 1rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .runs details {
+    scroll-margin-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  summary {
+    padding-block: 0.75rem;
+    cursor: pointer;
+  }
+
+  .runs summary .soft {
+    margin-left: 0.6rem;
+  }
+
+  .evidence {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1.5rem 3rem;
+    padding: 0.5rem 0 1.8rem;
+  }
+
+  h3 {
+    font-size: 1rem;
+  }
+
+  blockquote {
+    margin: 0.5rem 0 1rem;
+    padding: 0.9rem 1.1rem;
+    background: var(--sheet);
+    overflow-wrap: anywhere;
+  }
+
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.4rem;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.35rem 1.2rem;
+    align-content: start;
+  }
+
+  dt {
+    color: var(--ink-soft);
+  }
+
+  .review {
+    display: grid;
+    gap: 0.6rem;
+    margin-top: 1rem;
+  }
+
+  .graded {
+    margin-bottom: 1.2rem;
+  }
+
+  .graded ul {
+    max-width: 72ch;
+    padding-left: 1.2rem;
+  }
+
+  @media (max-width: 40rem) {
+    .reveal {
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2rem 0.8rem;
+    }
+
+    .caption {
+      gap: 0.5rem;
+      line-height: 1.2;
+    }
+
+    .reveal strong {
+      font-size: 1rem;
+    }
+
+    .evidence-link {
+      display: block;
+      margin-left: 0;
+    }
+
+    tbody th {
+      min-width: 8.5rem;
+      white-space: normal;
+    }
+  }
+</style>

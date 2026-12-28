@@ -1,0 +1,37 @@
+{
+  "name": "same-task",
+  "type": "module",
+  "version": "0.0.1",
+  "private": true,
+  "packageManager": "pnpm@12.31.0",
+  "description": "Give several AI models the same task, publish every result, and let people judge them blind",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build && node scripts/check-dist.ts",
+    "preview": "astro preview",
+    "collect": "node scripts/collect.ts",
+    "capture": "node scripts/capture.ts",
+    "lint": "prettier --write . && eslint --fix ."
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@fontsource-variable/big-shoulders-stencil": "^6.0.1",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "astro": "^7.5.3",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@typescript-eslint/parser": "^8.77.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "eslint-plugin-perfectionist": "^5.14.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "~6.0.3"
+  }
+}

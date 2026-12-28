@@ -1,0 +1,29 @@
+{
+  "code": "75f627",
+  "name": "GPT-6.3 Astra",
+  "modelId": "gpt-6.3-astra",
+  "harness": "Codex",
+  "harnessVersion": "0.180.0",
+  "effort": "medium",
+  "startedAt": "2026-12-28T16:53:28.729Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 161,
+  "requests": 9,
+  "tokens": {
+    "input": 407798,
+    "cacheRead": 350236,
+    "cacheWrite": 0,
+    "output": 6830,
+    "reasoning": 30,
+    "largestContext": 57538
+  },
+  "listCostUsd": 0.8738,
+  "basePrices": {
+    "input": 8,
+    "cacheRead": 0.4,
+    "output": 40
+  },
+  "skills": ["humanizer", "presentations"],
+  "selfCheck": "Looked at all 6 slides and tested the keys",
+  "followUps": 0
+}

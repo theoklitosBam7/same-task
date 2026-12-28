@@ -1,0 +1,30 @@
+{
+  "code": "c8c820",
+  "name": "Claude Opus 5.6",
+  "modelId": "claude-opus-5-6",
+  "harness": "Claude Code",
+  "harnessVersion": "2.1.358",
+  "effort": "medium",
+  "startedAt": "2026-12-28T16:32:07.633Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 249.7,
+  "requests": 11,
+  "tokens": {
+    "input": 1403901,
+    "cacheRead": 1246226,
+    "cacheWrite": 157649,
+    "output": 23982,
+    "reasoning": 7909,
+    "largestContext": 175748
+  },
+  "listCostUsd": 1.9902,
+  "basePrices": {
+    "input": 4,
+    "cacheRead": 0.2,
+    "cacheWrite": 8,
+    "output": 20
+  },
+  "skills": ["humanizer", "visual-explainer"],
+  "selfCheck": "Looked at all 6 slides and tested the keys",
+  "followUps": 0
+}

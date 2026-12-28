@@ -1,0 +1,29 @@
+{
+  "code": "bf9227",
+  "name": "DeepSeek V4.1 Flash",
+  "modelId": "opencode-go/deepseek-v4.1-flash",
+  "harness": "OpenCode",
+  "harnessVersion": "2.6.7",
+  "effort": "high",
+  "startedAt": "2026-12-28T15:43:27.153Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. There is a `dromograph-repo.html` there. Do not look at it.",
+  "durationSeconds": 1448.9,
+  "requests": 58,
+  "tokens": {
+    "input": 12285180,
+    "cacheRead": 11988224,
+    "cacheWrite": 0,
+    "output": 130554,
+    "reasoning": 76425,
+    "largestContext": 289740
+  },
+  "listCostUsd": 0.3177,
+  "basePrices": {
+    "input": 0.3,
+    "cacheRead": 0.006,
+    "output": 1.2
+  },
+  "skills": ["agent-browser", "humanizer", "visual-explainer"],
+  "selfCheck": "Took many screenshots and tested the keys",
+  "followUps": 1
+}

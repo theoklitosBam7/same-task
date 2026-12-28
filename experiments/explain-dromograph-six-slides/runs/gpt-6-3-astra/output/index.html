@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Dromograph works</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#182d39);font-family:"Helvetica Neue",Arial,sans-serif}
+main{container-type:inline-size;outline:none}
+section{aspect-ratio:16/9;padding:4cqw 3cqw 2cqw;display:flex;flex-direction:column;justify-content:space-between}
+[hidden]{display:none}
+h1,h2,p{margin:0}
+h1{font-size:11.6cqw;letter-spacing:-.07em;line-height:1}
+h2{font-size:5.1cqw;letter-spacing:-.045em;line-height:1.1}
+p{font-size:2.8cqw;line-height:1.34;text-wrap:pretty}
+.cover{justify-content:center;gap:3cqw}
+.cover p{font-size:3.55cqw;max-width:81cqw}
+small,nav{font-size:2cqw;font-weight:500}
+small{opacity:.8}
+svg{display:block;width:100%;font-size:27px;fill:currentColor;overflow:visible}
+path{stroke:currentColor;stroke-width:4;fill:none}
+.good{color:var(--success,#007b65)}
+.wait{color:var(--warning,#b66300)}
+.fail{color:var(--destructive,#c24336)}
+.label{font-size:23px}
+.bold{font-weight:bold}
+nav{display:flex;margin:0 3cqw;align-items:center;gap:2cqw;border-top:1px solid var(--border,#bbb);padding:1cqw 0}
+nav span{margin-right:auto}
+button{font:inherit;font-size:3.5cqw;background:transparent;color:inherit;border:0;cursor:pointer;padding:0 1.5cqw;line-height:1.3}
+button:disabled{opacity:.24;cursor:default}
+@media print{section[hidden],section{display:flex;break-after:page}nav{display:none}}
+</style></head>
+<body><main tabindex="0" aria-label="How Dromograph works. Use the left and right arrow keys.">
+<section class="cover">
+<small>Workflow simulation in Blood</small>
+<h1>Dromograph</h1>
+<p>How past GitHub Actions runs help explain delays and estimate how often a workflow will pass</p>
+<svg viewBox="0 0 960 135" aria-hidden="true">
+<path class="good" d="M12 68H190Q220 68 245 43T300 18H635Q665 18 690 43T745 68H948"/>
+<path class="wait" d="M190 68Q220 68 245 93T300 118H490" stroke-dasharray="9 9"/>
+<path class="good" d="M490 118H635Q665 118 690 93T745 68"/>
+<g class="good"><circle cx="12" cy="68" r="10"/><circle cx="190" cy="68" r="10"/><circle cx="410" cy="18" r="10"/><circle cx="745" cy="68" r="10"/><circle cx="948" cy="68" r="10"/></g>
+<circle class="wait" cx="490" cy="118" r="10"/>
+</svg></section>
+<section hidden>
+<h2>How a workflow becomes a flow file</h2>
+<p>The importer reads job dependencies from the workflow YAML. It checks them against job timestamps and adds each job’s recorded attempts.</p>
+<svg viewBox="0 0 960 210" role="img" aria-label="Workflow YAML and finished runs feed the importer, which produces a JSON flow file.">
+<text x="0" y="52">Workflow YAML</text><text x="0" y="178">Finished runs</text>
+<g class="good"><path d="M224 43H268V169H224M268 106H353m-13 -12 13 12-13 12M587 106H714m-13 -12 13 12-13 12"/>
+<circle cx="268" cy="106" r="7"/></g>
+<text x="470" y="98" text-anchor="middle" class="bold">Import</text>
+<text x="470" y="132" text-anchor="middle" class="label">actions.blood</text>
+<text x="742" y="98" class="bold">JSON flow file</text><text x="742" y="132" class="label">model.blood</text>
+</svg>
+<p>Only the github command uses the network. Once you have a flow file, the simulator works offline and never runs your jobs.</p>
+<small>src/github.blood, src/actions.blood and src/model.blood</small></section>
+<section hidden>
+<h2>How the scheduler picks the next job</h2>
+<p>When a job’s dependencies pass, the scheduler checks for a free worker and enough capacity. Several jobs can run at once.</p>
+<svg viewBox="0 0 960 218" role="img" aria-label="Changes unlocks build and the Windows test. Browser tests need both changes and build.">
+<g class="good">
+<path d="M73 109H215V63H403M215 109V177H403M403 63H808M73 109V13H808V63"/>
+<circle cx="73" cy="109" r="10"/><circle cx="403" cy="63" r="10"/><circle cx="403" cy="177" r="10"/><circle cx="808" cy="63" r="10"/>
+<path d="M315 52l12 11-12 11M315 166l12 11-12 11M630 52l12 11-12 11M630 2l12 11-12 11"/>
+</g>
+<text x="73" y="151" text-anchor="middle">changes</text>
+<text x="403" y="106" text-anchor="middle">build</text>
+<text x="430" y="186">Test on windows-latest</text>
+<text x="808" y="106" text-anchor="middle">Browser tests</text>
+</svg>
+<p>In the built-in example, build and the Windows test can start together. Browser tests must wait for build to pass.</p>
+<small>Selected jobs from src/guide.blood and scheduling rules in src/engine.blood</small></section>
+<section hidden>
+<h2>Why simulated try 0 failed</h2>
+<p>For each job, the engine selects a recorded attempt. In this try, build drew an attempt that spent its entire time waiting for a runner.</p>
+<svg viewBox="0 0 960 218" role="img" aria-label="Changes passed in ten seconds. Build then waited fifteen minutes and one second without a runner.">
+<text x="10" y="36">changes passed</text>
+<path d="M27 92V53H104" style="stroke-width:2"/>
+<path class="good" d="M17 107H27" style="stroke-width:18"/>
+<path class="wait" d="M27 107H935" stroke-dasharray="10 8" style="stroke-width:9"/>
+<text x="487" y="84" text-anchor="middle" class="bold">build waited 15 min 1 s</text>
+<path class="fail" d="M921 93l28 28m0-28-28 28" style="stroke-width:7"/>
+<text x="27" y="161">0:10</text><text x="945" y="161" text-anchor="end">15:11</text>
+<text x="27" y="195" class="label">build ready</text><text x="945" y="195" text-anchor="end" class="label">Workflow failed</text>
+</svg>
+<p>The engine records each event. The study function traces the finish back to the jobs and waits that account for all 15 min 11 s.</p>
+<small>src/engine.blood, src/trace.blood and src/insight.blood</small></section>
+<section hidden>
+<h2>What 1,000 simulated tries tell us</h2>
+<p>Each try uses a repeatable set of random choices. Dromograph splits the tries across threads and counts how many pass.</p>
+<svg viewBox="0 0 960 200" role="img" aria-label="Of 1,000 simulated tries, 425 passed and 575 failed.">
+<text x="0" y="51" class="bold" style="font-size:41px">425 passed</text>
+<text x="960" y="51" class="bold" text-anchor="end" style="font-size:41px">575 failed</text>
+<rect class="good" width="408" y="78" height="44"/><rect class="fail" x="408" width="552" y="78" height="44"/>
+<text x="0" y="170">42.5% estimated pass rate</text><text x="960" y="170" text-anchor="end">57.5% estimated failure rate</text>
+</svg>
+<p>In the built-in example, build got no runner in 62% of failing tries. Among passing tries, half finished within 6 min 13 s.</p>
+<small>src/tries.blood and src/insight.blood</small></section>
+<section hidden>
+<h2>What if build gets a runner at once?</h2>
+<p>Dromograph changes a copy of the flow and repeats the same 1,000 simulated tries. Each job keeps the same random choices.</p>
+<svg viewBox="0 0 960 225" role="img" aria-label="Estimated pass rate rises from 42.5 percent to 65.1 percent.">
+<text x="0" y="32" class="label">Estimated pass rate</text>
+<text x="0" y="93">Original flow</text><text x="0" y="164">Immediate runner</text>
+<g opacity=".11"><rect x="260" y="66" width="680" height="34"/><rect x="260" y="137" width="680" height="34"/></g>
+<rect x="260" y="66" width="289" height="34"/><rect class="good" x="260" y="137" width="442.68" height="34"/>
+<text x="564" y="93" class="bold">42.5%</text><text x="718" y="164" class="bold">65.1%</text>
+<text x="260" y="211" class="label">0%</text><text x="940" y="211" text-anchor="end" class="label">100%</text>
+</svg>
+<p>The estimated pass rate rises by 22.6 percentage points. The Windows test fails in every remaining failed try.</p>
+<small>Run locally with <b>dromograph what-if example build runner=at-once</b></small></section>
+<nav aria-label="Slide navigation">
+<span>Dromograph</span>
+<button aria-label="Previous slide">←</button>
+<output aria-live="polite"></output>
+<button aria-label="Next slide">→</button>
+</nav></main>
+<script>
+const deck = document.querySelector('main');
+const slides = Array.from(deck.querySelectorAll('section'));
+const [previous, next] = deck.querySelectorAll('button');
+let current = 0;
+function show(index) {
+  current = Math.max(0, Math.min(slides.length - 1, index));
+  slides.forEach((slide, i) => { slide.hidden = i !== current; });
+  previous.disabled = current === 0;
+  next.disabled = current === slides.length - 1;
+  deck.querySelector('output').textContent = (current + 1) + ' / ' + slides.length;
+}
+previous.onclick = () => show(current - 1);
+next.onclick = () => show(current + 1);
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const destinations = {ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: slides.length - 1};
+  if (!Object.hasOwn(destinations, event.key)) return;
+  event.preventDefault();
+  show(destinations[event.key]);
+});
+show(0);
+</script></body></html>

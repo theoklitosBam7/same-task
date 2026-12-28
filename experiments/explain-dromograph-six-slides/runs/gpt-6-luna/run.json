@@ -1,0 +1,29 @@
+{
+  "code": "8bdcfc",
+  "name": "GPT-6 Luna",
+  "modelId": "gpt-6-luna",
+  "harness": "Codex",
+  "harnessVersion": "0.180.0",
+  "effort": "high",
+  "startedAt": "2026-12-28T17:08:07.185Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 209.7,
+  "requests": 9,
+  "tokens": {
+    "input": 425983,
+    "cacheRead": 366167,
+    "cacheWrite": 0,
+    "output": 11123,
+    "reasoning": 1900,
+    "largestContext": 59792
+  },
+  "listCostUsd": 0.0152,
+  "basePrices": {
+    "input": 0.1,
+    "cacheRead": 0.01,
+    "output": 0.5
+  },
+  "skills": ["humanizer"],
+  "selfCheck": "Looked at two previews",
+  "followUps": 0
+}

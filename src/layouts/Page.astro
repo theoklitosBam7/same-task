@@ -1,0 +1,135 @@
+---
+import "@/styles/global.css";
+import ThemeButton from "@/components/ThemeButton.astro";
+import { sitePath } from "@/lib/experiments";
+
+interface Props {
+  description: string;
+  title: string;
+}
+
+const { description, title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <title>{title}</title>
+    <meta content={description} name="description" />
+    <meta
+      content="#e8edf3"
+      media="(prefers-color-scheme: light)"
+      name="theme-color"
+    />
+    <meta
+      content="#202a37"
+      media="(prefers-color-scheme: dark)"
+      name="theme-color"
+    />
+    <link
+      href={new URL(Astro.url.pathname, Astro.site).toString()}
+      rel="canonical"
+    />
+    <link href={sitePath("favicon.svg")} rel="icon" type="image/svg+xml" />
+    <script is:inline>
+      document.documentElement.classList.add("has-js");
+      // Before the first paint, so that the page does not flash. See theme.ts.
+      try {
+        const theme = localStorage.getItem("same-task-theme");
+        if (theme) document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to the content
+    </a>
+    <svg aria-hidden="true" height="0" style="position:absolute" width="0">
+      <symbol id="mark-strong" viewBox="0 0 100 100">
+        <path
+          d="M62 9C33 3 7 24 7 52s22 42 46 41 41-20 40-45S70 8 44 12"
+          pathLength="1"
+        ></path>
+      </symbol>
+      <symbol id="mark-good" viewBox="0 0 100 100">
+        <path
+          d="M14 54c9 8 17 18 24 31C48 57 66 31 90 13"
+          pathLength="1"
+        ></path>
+      </symbol>
+      <symbol id="mark-weak" viewBox="0 0 100 100">
+        <path
+          d="M17 15c21 20 44 45 65 71M84 14C61 35 37 61 15 87"
+          pathLength="1"
+        ></path>
+      </symbol>
+    </svg>
+    <header class="wrap">
+      <a class="brand letter" href={sitePath()}>
+        Same Task
+      </a>
+      <div class="side">
+        <a href="https://www.bampouris.eu/" rel="noopener" target="_blank">
+          <span class="by">by </span>Theoklitos Bampouris
+        </a>
+        <ThemeButton />
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: absolute;
+    z-index: 1;
+    padding: 0.6rem 1rem;
+    background: var(--ink);
+    color: var(--table);
+  }
+
+  .skip:not(:focus) {
+    clip-path: inset(50%);
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-block: 0.9rem;
+    font-size: 0.95rem;
+  }
+
+  .side {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+  }
+
+  .brand {
+    font-size: 2rem;
+    text-decoration: none;
+  }
+
+  /* The name and the button stay beside the brand on a phone. */
+  @media (max-width: 30rem) {
+    .side {
+      gap: 0.5rem;
+      font-size: 0.9rem;
+    }
+
+    .by {
+      display: none;
+    }
+  }
+
+  main {
+    padding-block: 1rem 5rem;
+  }
+</style>

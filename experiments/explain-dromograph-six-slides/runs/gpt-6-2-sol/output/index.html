@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en" data-register="editorial">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dromograph · How the repository works</title>
+<link rel="icon" href="data:,">
+<script>document.documentElement.classList.add('js');</script>
+<style>
+
+  .deck { height: var(--stage); overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  .slide {
+    height: var(--stage); scroll-snap-align: start; overflow: hidden; position: relative; isolation: isolate;
+    display: flex; flex-direction: column; justify-content: center; gap: clamp(16px, 16px, 28px);
+    padding: clamp(40px, 44px, 88px) clamp(32px, 8vw, 128px);
+    transition: opacity .6s cubic-bezier(.16,1,.3,1), transform .6s cubic-bezier(.16,1,.3,1);
+  }
+  .js .slide { opacity: 0; transform: translateY(32px); }
+  .slide.visible { opacity: 1; transform: none; }
+  .js .slide .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; }
+  .slide.visible .reveal { opacity: 1; transform: none; }
+  .slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+  .slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+  .slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+
+  
+  @media (prefers-reduced-motion: reduce) {
+    .deck { scroll-behavior: auto; }
+    .slide, .slide .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .slide[data-slide-check] { outline: 4px solid var(--risk); outline-offset: -4px; }
+    .slide[data-slide-check="auto-fit"] { outline-color: var(--accent); }
+    .slide[data-slide-check]::after {
+      content: attr(data-slide-check-label); position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 6px 10px; border-radius: 4px; color: var(--bg); background: var(--risk); font: 600 12px/1.2 var(--font-mono); pointer-events: none;
+    }
+    .slide[data-slide-check="auto-fit"]::after { background: var(--accent); }
+  }
+
+  
+  .deck-progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); z-index: 100; transition: width .3s; pointer-events: none; }
+  .deck-dots {
+    position: fixed; right: clamp(12px, 2vw, 24px); top: 50%; transform: translateY(-50%); z-index: 100;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 6px; width: 32px;
+    max-height: 300px; overflow-y: auto; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); transition: width .2s;
+  }
+  .deck-dots:hover, .deck-dots:focus-within { align-items: stretch; width: min(260px, calc(100vw - 32px)); border: 1px solid var(--border); }
+  .deck-dot {
+    display: grid; grid-template-columns: 8px minmax(0,1fr); align-items: center; gap: 0; width: 20px; min-height: 24px;
+    padding: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim);
+    font: 500 12px/1.2 var(--font-mono); text-align: left; cursor: pointer;
+  }
+  .deck-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; justify-self: center; }
+  .deck-dot-label { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; text-overflow: ellipsis; transition: max-width .2s, opacity .2s; }
+  .deck-dots:hover .deck-dot, .deck-dots:focus-within .deck-dot { gap: 10px; width: 100%; }
+  .deck-dots:hover .deck-dot-label, .deck-dots:focus-within .deck-dot-label { max-width: 200px; opacity: 1; }
+  .deck-dot:hover { color: var(--text); }
+  .deck-dot[aria-current="true"] { color: var(--accent); }
+  .deck-dot[aria-current="true"]::before { opacity: 1; transform: scale(1.4); }
+  .deck-dot:focus-visible, .deck-panel__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .deck-counter, .deck-hints { position: fixed; bottom: clamp(12px, 14px, 24px); z-index: 100; font: 500 12px var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-counter { right: clamp(16px, 2vw, 28px); }
+  .deck-hints { left: 50%; transform: translateX(-50%); transition: opacity .5s; white-space: nowrap; }
+  .deck-hints.faded { opacity: 0; pointer-events: none; }
+  .deck-overlay { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; padding: 24px; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); }
+  .deck-overlay.open { display: grid; }
+  .deck-panel { width: min(560px, 86vw); max-height: 380px; overflow: auto; padding: 16px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-family: var(--font-mono); box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  .deck-panel:focus { outline: none; }
+  .deck-panel__header { margin: 2px 10px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+  .deck-panel__button { display: flex; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: 14px/1.3 var(--font-body); text-align: left; cursor: pointer; }
+  
+  .deck-panel__button:hover, .deck-panel__button[aria-current="true"] { background: var(--accent-dim); color: var(--text); }
+  .deck-panel__number { min-width: 22px; font: 500 12px/1.6 var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-help-row { display: flex; justify-content: space-between; gap: 24px; padding: 7px 10px; font-size: 13px; }
+  .deck-help-row kbd { padding: 2px 8px; border: 1px solid var(--border-bright); border-radius: 4px; font: inherit; }
+
+  :root {
+  color-scheme: light dark;
+  --stage: clamp(555px, 72vw, 650px);
+  --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-body: "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", Consolas, monospace;
+  --bg: #f7f4ed; --surface: #eeeae0; --border: #d3ccbf; --border-bright: #847b6c;
+  --text: #211f1a; --text-dim: #5a5448; --accent: #a03823; --accent-dim: #f2ded2;
+  --risk: #a03823;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191813; --surface: #25221b; --border: #494235; --border-bright: #938975;
+    --text: #f5efe5; --text-dim: #c6bbaa; --accent: #ff9a79; --accent-dim: #432b22;
+    --risk: #ff9a79;
+  }
+}
+:root[data-embedded] {
+  --bg: var(--background); --surface: var(--card); --border: var(--border-bright);
+  --border-bright: var(--muted-foreground, #847b6c);
+  --text: var(--foreground); --text-dim: var(--muted-foreground, var(--foreground));
+  --accent: var(--chart-1, var(--primary)); --accent-dim: var(--secondary);
+  --risk: var(--destructive);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { position: relative; font-family: var(--font-body); color: var(--text); overflow: hidden; }
+:root:not([data-embedded]) body { background: var(--bg); }
+::selection { background: var(--accent-dim); }
+.deck { scrollbar-width: none; }
+.deck::-webkit-scrollbar { display: none; }
+.slide {
+  align-items: flex-start;
+  gap: clamp(13px, 2.4vw, 28px);
+  padding: 28px clamp(36px, 7vw, 118px) 57px;
+}
+.slide > * { width: min(100%, 1120px); margin-inline: auto; }
+.slide header { display: grid; gap: 7px; }
+.slide__hero, .slide__heading { font-family: var(--font-display); font-weight: 500; letter-spacing: -.038em; }
+.slide__hero { font-size: clamp(51px, 10.4vw, 142px); line-height: .96; }
+.slide__heading { font-size: clamp(33px, 5.8vw, 76px); line-height: .99; text-wrap: balance; }
+.eyebrow, .node > span, .metric, .axis-label {
+  font: 600 clamp(11px, 1.25vw, 15px)/1.35 var(--font-mono);
+  letter-spacing: .085em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.lede { font-size: clamp(18px, 2.7vw, 34px); color: var(--text-dim); }
+figure { border-block: 1px solid var(--border); padding-block: clamp(12px, 2.1vw, 26px); }
+figcaption, .detail { color: var(--text-dim); font-size: clamp(14px, 1.6vw, 21px); line-height: 1.38; }
+figcaption { margin-top: clamp(10px, 1.7vw, 20px); }
+code { font-family: var(--font-mono); font-size: .88em; overflow-wrap: anywhere; }
+.pipeline, .intake { display: grid; align-items: stretch; grid-template-columns: 1fr auto 1fr auto 1fr; }
+.intake { grid-template-columns: 1.15fr auto 1fr; align-items: center; }
+.node { display: grid; align-content: center; gap: 6px; min-width: 0; border: 1px solid var(--border-bright); padding: clamp(8px, 1.55vw, 22px); }
+.node.key { background: var(--accent-dim); border-color: var(--accent); }
+.node strong { font-size: clamp(14px, 1.9vw, 28px); line-height: 1.14; }
+.node small, .routes span, .flow li { color: var(--text-dim); font-size: clamp(12px, 1.55vw, 19px); line-height: 1.25; }
+.edge, .down-edge { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim); font: 500 clamp(10px, 1.1vw, 14px)/1 var(--font-mono); }
+.edge { flex-direction: column; padding-inline: clamp(6px, 1.2vw, 20px); }
+.edge b, .down-edge b { color: var(--accent); font-size: 24px; font-weight: 400; }
+.routes { border-top: 1px solid var(--border); }
+.routes > div { display: grid; grid-template-columns: 6.1em 1fr; gap: 8px; align-items: center; border-bottom: 1px solid var(--border); padding-block: clamp(7px, 1.1vw, 16px); }
+.routes code { color: var(--text); }
+.flow ul { padding-left: 1em; }
+.flow li + li { margin-top: 4px; }
+.timeline { display: grid; grid-template-columns: 4em 1fr; align-items: center; gap: 6px 12px; padding-right: 12px; font-size: clamp(12px, 1.7vw, 22px); }
+.ticks { position: relative; height: 24px; font: 500 clamp(10px, 1.5vw, 16px) var(--font-mono); color: var(--text-dim); }
+.ticks span { position: absolute; left: var(--at); transform: translateX(-50%); }
+.ticks span::after { content: ""; position: absolute; inset: auto auto -6px 50%; width: 1px; height: 5px; background: var(--border-bright); }
+.track { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); height: clamp(24px, 3.2vw, 44px); border-bottom: 1px solid var(--border); }
+.bar { display: grid; place-items: center; margin: 2px 1px; border: 1px solid var(--border-bright); background: var(--surface); white-space: nowrap; font: 600 clamp(10px, 1.45vw, 17px) var(--font-mono); }
+.bar.fail { border: 2px dashed var(--accent); }
+.bar.retry { border-color: var(--accent); background: var(--accent-dim); }
+.analysis-row { display: grid; grid-template-columns: clamp(75px, 20%, 210px) minmax(0, 1fr); align-items: center; gap: clamp(10px, 2vw, 30px); padding: clamp(7px, 1vw, 12px) 0; }
+.analysis-row + .analysis-row { border-top: 1px solid var(--border); }
+.scope { display: grid; }
+.scope strong { color: var(--accent); font: 500 clamp(30px, 6vw, 77px)/.95 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.scope span, .analysis-result p { font-size: clamp(12px, 1.6vw, 19px); color: var(--text-dim); }
+.analysis-result p { margin-top: 7px; line-height: 1.35; }
+.chain, .outcomes { display: flex; align-items: center; flex-wrap: wrap; gap: 3px clamp(4px, .75vw, 12px); font-size: clamp(12px, 1.7vw, 22px); }
+.chain code, .outcomes span { padding: .23em .35em; border: 1px solid var(--border-bright); }
+.chain span { color: var(--accent); }
+.metric { margin-bottom: 12px; }
+.compare-row { display: grid; grid-template-columns: minmax(95px, 27%) 1fr; gap: 10px; align-items: center; margin-top: 9px; font-size: clamp(13px, 1.7vw, 22px); }
+.measure { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); }
+.measure span { flex: 0 0 auto; height: clamp(20px, 3vw, 36px); background: var(--surface); border: 1px solid var(--border-bright); }
+.measure.edited span { background: var(--accent-dim); border-color: var(--accent); }
+.measure strong { font: 600 clamp(11px, 1.6vw, 20px) var(--font-mono); }
+.compare-scale { display: flex; justify-content: space-between; margin: 6px 0 0 calc(max(95px, 27%) + 10px); color: var(--text-dim); font: 500 clamp(10px, 1.1vw, 13px) var(--font-mono); }
+.architecture { display: grid; gap: 3px; }
+.interfaces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(4px, 1vw, 15px); }
+.architecture .node { padding-block: clamp(6px, 1vw, 13px); }
+.core, .replay { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.deck-progress, .deck-dots, .deck-counter, .deck-hints, .deck-overlay { position: absolute; }
+.deck-dots, .deck-overlay { backdrop-filter: none; }
+.deck-counter { bottom: 14px; }
+.deck-hints { display: none; }
+.deck-dots { max-height: 300px; }
+.deck-panel { max-height: 380px; }
+.deck-controls { position: absolute; z-index: 101; bottom: 8px; left: clamp(12px, 7vw, 118px); display: flex; gap: 6px; align-items: center; }
+.deck-controls button { border: 1px solid var(--border-bright); background: var(--surface); color: var(--text); padding: 4px 9px; min-height: 28px; border-radius: 4px; font: 500 12px var(--font-mono); cursor: pointer; }
+.deck-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.deck-controls button:disabled { opacity: .48; cursor: default; }
+.deck-controls span { color: var(--text-dim); font: 500 11px var(--font-mono); }
+:root[data-embedded] .deck-dots { display: none; }
+:root[data-embedded] .deck-controls { left: 10px; }
+@media (max-width: 520px) {
+  .slide { padding-inline: 8px; gap: 12px; }
+  .deck-dots { display: none; }
+  .pipeline .node { gap: 5px; padding-inline: 5px; }
+  .edge { padding-inline: 4px; }
+  .edge span { display: none; }
+  .intake .edge span { display: inline; }
+  .intake .edge { padding-inline: 5px; }
+  .routes > div { grid-template-columns: 1fr; gap: 2px; }
+  .core, .replay { grid-template-columns: 1fr; gap: 3px; }
+  .compare-row { grid-template-columns: 94px 1fr; }
+  .compare-scale { margin-left: 104px; }
+}
+@media (max-height: 520px) {
+  :root:not([data-embedded]) .slide { gap: 10px; padding-block: 14px 43px; }
+  :root:not([data-embedded]) .slide__heading { font-size: clamp(30px, 4vw, 56px); }
+  :root:not([data-embedded]) figure { padding-block: 9px; }
+  :root:not([data-embedded]) .deck-dots { display: none; }
+}
+
+:root[data-embedded] .slide, :root[data-embedded] .slide .reveal { opacity: 1; transform: none; transition: none; }
+</style>
+</head>
+<body>
+<main class="deck" tabindex="0" aria-label="Dromograph slides">
+<section class="slide cover" aria-labelledby="title-1">
+  <header class="reveal">
+    <p class="eyebrow">Inside the repository</p>
+    <h1 class="slide__hero" id="title-1">Dromograph</h1>
+    <p class="lede">A workflow simulator written in Blood.</p>
+  </header>
+  <figure class="reveal">
+    <div class="pipeline">
+      <div class="node"><span>Input</span><strong>Workflow model</strong><small>Jobs, dependencies, limits</small></div>
+      <div class="edge"><span>feeds</span><b aria-hidden="true">→</b></div>
+      <div class="node key"><span>Engine</span><strong>Virtual clock</strong><small>Attempts and events</small></div>
+      <div class="edge"><span>yields</span><b aria-hidden="true">→</b></div>
+      <div class="node"><span>Output</span><strong>Simulated results</strong><small>Timelines, estimates, what-ifs</small></div>
+    </div>
+    <figcaption>Jobs advance as events on a virtual clock. Their commands never run.</figcaption>
+  </figure>
+</section>
+<section class="slide" aria-labelledby="title-2">
+  <header class="reveal">
+    <p class="eyebrow">Input</p>
+    <h2 class="slide__heading" id="title-2">Every workflow becomes a flow file</h2>
+  </header>
+  <figure class="reveal">
+    <div class="intake">
+      <div class="routes">
+        <div><code>github</code><span>Reads finished runs through <code>gh</code></span></div>
+        <div><code>actions</code><span>Reads local workflow YAML and job lists</span></div>
+        <div><code>*.json</code><span>Supplies a flow file directly</span></div>
+      </div>
+      <div class="edge"><span>converge on</span><b aria-hidden="true">→</b></div>
+      <div class="node key flow">
+        <span>Flow file · JSON</span>
+        <strong>Jobs and their needs</strong>
+        <ul><li>Workers, units, budget, cancellation</li><li>Duration, timeout, retries per job</li><li>Failure chance or recorded attempts</li></ul>
+      </div>
+    </div>
+    <figcaption><code>model.blood</code> validates the flow. Only <code>github</code> uses the network.</figcaption>
+  </figure>
+</section>
+<section class="slide" aria-labelledby="title-3">
+  <header class="reveal">
+    <p class="eyebrow">Scheduler · <code>engine.blood</code></p>
+    <h2 class="slide__heading" id="title-3">The clock jumps to the next event</h2>
+  </header>
+  <figure class="reveal">
+    <div class="timeline" role="img" aria-label="Simulated try 41. Fetch runs from tick 0 to 2. Test and lint start at tick 2. Lint passes at 5. Test fails at 6 and retries until it passes at 10. Ship starts at 10 and passes at 11.">
+      <div class="axis-label">Tick</div>
+      <div class="ticks" aria-hidden="true"><span style="--at:0%">0</span><span style="--at:18.1818%">2</span><span style="--at:45.4545%">5</span><span style="--at:54.5455%">6</span><span style="--at:90.9091%">10</span><span style="--at:100%">11</span></div>
+      <code>fetch</code><div class="track"><span class="bar" style="grid-column:1/3"></span></div>
+      <code>test</code><div class="track"><span class="bar fail" style="grid-column:3/7">#1 fails</span><span class="bar retry" style="grid-column:7/11">#2 passes</span></div>
+      <code>lint</code><div class="track"><span class="bar" style="grid-column:3/6"></span></div>
+      <code>ship</code><div class="track"><span class="bar" style="grid-column:11/12"></span></div>
+    </div>
+    <figcaption>In simulated demo try 41, <code>test</code> and <code>lint</code> start together. The retry holds <code>ship</code> until tick 10.</figcaption>
+  </figure>
+  <p class="detail reveal">Attempts start when dependencies pass and workers, units, and budget allow it. The try number, job ID, and attempt number determine each draw.</p>
+</section>
+<section class="slide" aria-labelledby="title-4">
+  <header class="reveal">
+    <p class="eyebrow">Analysis</p>
+    <h2 class="slide__heading" id="title-4">One try explains a finish. A thousand estimate the odds.</h2>
+  </header>
+  <figure class="reveal">
+    <div class="analysis-paths">
+      <div class="analysis-row">
+        <div class="scope"><strong>1</strong><span>simulated try</span></div>
+        <div class="analysis-result">
+          <div class="chain" aria-label="Fetch, then test attempt 1, then test attempt 2, then ship"><code>fetch</code><span aria-hidden="true">→</span><code>test #1</code><span aria-hidden="true">→</span><code>test #2</code><span aria-hidden="true">→</span><code>ship</code></div>
+          <p><code>insight.blood</code> traces the deciding chain from start to finish, including waits and retries.</p>
+        </div>
+      </div>
+      <div class="analysis-row">
+        <div class="scope"><strong>1,000</strong><span>simulated tries</span></div>
+        <div class="analysis-result">
+          <div class="outcomes"><span>Pass rate</span><span>Finish times</span><span>What to fix first</span></div>
+          <p><code>tries.blood</code> sums failures and time on deciding chains. It uses tries 0–999 for every pool size.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption>The estimates assume independent failures. A real outage can affect many jobs at once.</figcaption>
+  </figure>
+</section>
+<section class="slide" aria-labelledby="title-5">
+  <header class="reveal">
+    <p class="eyebrow">Changes · <code>change.blood</code></p>
+    <h2 class="slide__heading" id="title-5">Compare a change over the same tries</h2>
+  </header>
+  <figure class="reveal">
+    <div class="comparison">
+      <p class="metric">Estimated pass rate · built-in example</p>
+      <div class="compare-row">
+        <span>Baseline</span>
+        <div class="measure" role="img" aria-label="42.5 percent"><span style="width:42.5%"></span><strong>42.5%</strong></div>
+      </div>
+      <div class="compare-row">
+        <span>Build gets a runner at once</span>
+        <div class="measure edited" role="img" aria-label="65.1 percent"><span style="width:65.1%"></span><strong>65.1%</strong></div>
+      </div>
+      <div class="compare-scale"><span>0%</span><span>50%</span><span>100%</span></div>
+    </div>
+    <figcaption>Both versions use tries 0–999. The edit keeps recorded attempts in the same positions, so each try selects the same entries.</figcaption>
+  </figure>
+  <p class="detail reveal"><code>what-if</code> compares your edits. <code>improve</code> tests one change at a time and ranks the results.</p>
+</section>
+<section class="slide" aria-labelledby="title-6">
+  <header class="reveal">
+    <p class="eyebrow">Code map</p>
+    <h2 class="slide__heading" id="title-6">The interfaces share the simulation core</h2>
+  </header>
+  <figure class="reveal">
+    <div class="architecture">
+      <div class="interfaces">
+        <div class="node"><strong>Commands</strong><small><code>main.blood</code></small></div>
+        <div class="node"><strong>Window and terminal</strong><small><code>viewer.blood</code> shares state</small></div>
+        <div class="node"><strong>MCP tools</strong><small><code>protocol.blood</code></small></div>
+      </div>
+      <div class="down-edge"><b aria-hidden="true">↓</b><span>use</span></div>
+      <div class="node key core"><strong>Workflow simulation and analysis</strong><small><code>engine</code> · <code>insight</code> · <code>tries</code> · <code>change</code></small></div>
+      <div class="down-edge"><b aria-hidden="true">↓</b><span>emits events for</span></div>
+      <div class="node replay"><strong>Saved trace</strong><small><code>trace.blood</code> replays with the saved version and checks for identical events.</small></div>
+    </div>
+    <figcaption>Try <code>dromograph explain examples/demo.json</code> from the repo root. See <code>docs/development.md</code> for the full file map.</figcaption>
+  </figure>
+</section>
+
+</main>
+<nav class="deck-controls" aria-label="Previous and next slide">
+  <button type="button" data-step="-1" aria-label="Previous slide">← Back</button>
+  <button type="button" data-step="1" aria-label="Next slide">Next →</button>
+  <span>Use ← →</span>
+</nav>
+<script>
+
+  function autoFit() {
+    document.querySelectorAll('.slide__kpi-val').forEach(function(el) {
+      if (el.scrollWidth > el.clientWidth) {
+        el.style.transform = 'scale(' + el.clientWidth / el.scrollWidth + ')'; el.style.transformOrigin = 'left top';
+        el.closest('.slide').setAttribute('data-auto-fit', 'KPI value');
+      }
+    });
+    document.querySelectorAll('.slide--quote blockquote').forEach(function(el) {
+      var len = el.textContent.trim().length;
+      if (len > 150) {
+        el.style.fontSize = Math.max(16, Math.round(parseFloat(getComputedStyle(el).fontSize) * Math.max(.5, 150 / len))) + 'px';
+        el.closest('.slide').setAttribute('data-auto-fit', 'quote');
+      }
+    });
+  }
+  function checkSlideOverflow() {
+    var failures = [];
+    document.querySelectorAll('.slide').forEach(function(slide, i) {
+      var excess = Math.ceil(slide.scrollHeight - slide.clientHeight), fit = slide.getAttribute('data-auto-fit');
+      if (excess > 1 || fit) {
+        slide.setAttribute('data-slide-check', excess > 1 ? 'overflow' : 'auto-fit');
+        slide.setAttribute('data-slide-check-label', excess > 1 ? 'OVERFLOW — split or reduce (' + excess + 'px)' : 'AUTO-FIT USED — review budget (' + fit + ')');
+        failures.push('Slide ' + (i + 1) + ': ' + (excess > 1 ? 'vertical overflow ' + excess + 'px' : 'autoFit: ' + fit));
+      } else {
+        slide.removeAttribute('data-slide-check'); slide.removeAttribute('data-slide-check-label');
+      }
+    });
+    if (failures.length) console.error('Slide delivery check failed. ' + failures.join(' | ') + '. Split or reduce content; autoFit is only a safety net.');
+    else console.info('Slide delivery check passed: no vertical overflow or autoFit fallback.');
+    return failures;
+  }
+  function finishSlideRender() {
+    autoFit();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function() { requestAnimationFrame(checkSlideOverflow); });
+  }
+
+  function SlideEngine() {
+    this.deck = document.querySelector('.deck');
+    this.slides = [].slice.call(document.querySelectorAll('.slide'));
+    this.current = 0; this.total = this.slides.length;
+    this.storeKey = ['visual-explainer:slide-deck', location.pathname, document.title, this.total].join(':');
+    this.buildChrome(); this.bindEvents(); this.observe(); this.restore(); this.update();
+  }
+  SlideEngine.prototype.titleOf = function(i) {
+    var el = this.slides[i].querySelector('.slide__hero,.slide__heading,blockquote');
+    var t = el ? el.textContent.trim().replace(/\s+/g, ' ') : 'Slide ' + (i + 1);
+    return t.length > 58 ? t.slice(0, 56) + '…' : t;
+  };
+  SlideEngine.prototype.make = function(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+  SlideEngine.prototype.buildChrome = function() {
+    var self = this;
+    this.bar = document.body.appendChild(this.make('div', 'deck-progress'));
+    var dots = this.make('nav', 'deck-dots'); dots.setAttribute('aria-label', 'Slide navigation');
+    this.slides.forEach(function(_, i) {
+      var title = self.titleOf(i), d = self.make('button', 'deck-dot');
+      d.type = 'button'; d.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + title);
+      d.appendChild(self.make('span', 'deck-dot-label', title)); d.onclick = function() { self.goTo(i); };
+      dots.appendChild(d);
+    });
+    document.body.appendChild(dots); this.dots = [].slice.call(dots.children);
+    this.counter = document.body.appendChild(this.make('div', 'deck-counter')); this.counter.setAttribute('aria-live', 'polite');
+    this.hints = document.body.appendChild(this.make('div', 'deck-hints', '← → · O outline · ? help'));
+    this.hintTimer = setTimeout(function() { self.hints.classList.add('faded'); }, 4500);
+    this.overlay = this.make('div', 'deck-overlay'); this.overlay.setAttribute('aria-hidden', 'true');
+    this.panel = this.make('div', 'deck-panel'); this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.tabIndex = -1;
+    this.overlay.appendChild(this.panel); document.body.appendChild(this.overlay);
+    this.overlay.addEventListener('click', function(e) { if (e.target === self.overlay) self.closeOverlay(); });
+  };
+  SlideEngine.prototype.openOverlay = function(mode) {
+    var self = this, title = mode === 'help' ? 'Keyboard' : 'Outline';
+    this.panel.replaceChildren(this.make('div', 'deck-panel__header', title)); this.panel.setAttribute('aria-label', title);
+    if (mode === 'help') {
+      [['next', '→ / ↓ / Space'], ['previous', '← / ↑'], ['first / last', 'Home / End'], ['outline', 'O'], ['help', '?'], ['close', 'Esc']].forEach(function(r) {
+        var row = self.make('div', 'deck-help-row'); row.append(self.make('span', '', r[0]), self.make('kbd', '', r[1])); self.panel.appendChild(row);
+      });
+    } else {
+      this.slides.forEach(function(_, i) {
+        var b = self.make('button', 'deck-panel__button'); b.type = 'button';
+        if (i === self.current) b.setAttribute('aria-current', 'true');
+        b.append(self.make('span', 'deck-panel__number', String(i + 1)), self.make('span', '', self.titleOf(i)));
+        b.onclick = function() { self.goTo(i); self.closeOverlay(); }; self.panel.appendChild(b);
+      });
+    }
+    this.lastFocus = document.activeElement; this.overlay.classList.add('open'); this.overlay.setAttribute('aria-hidden', 'false'); this.panel.focus(); this.fadeHints();
+  };
+  SlideEngine.prototype.closeOverlay = function() {
+    this.overlay.classList.remove('open'); this.overlay.setAttribute('aria-hidden', 'true');
+    if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
+  };
+  SlideEngine.prototype.bindEvents = function() {
+    var self = this;
+    document.addEventListener('keydown', function(e) {
+      if (e.target.closest('.diagram-shell,.fig-scroll,.table-scroll,.code-scroll,input,textarea,select,[contenteditable]')) return;
+      var open = self.overlay.classList.contains('open');
+      if (e.key === 'Escape' && open) { e.preventDefault(); self.closeOverlay(); return; }
+      if (e.key === 'o' || e.key === 'O' || e.key === '?') { e.preventDefault(); open ? self.closeOverlay() : self.openOverlay(e.key === '?' ? 'help' : 'outline'); return; }
+      if (open) return;
+      if (['ArrowDown', 'ArrowRight', ' ', 'PageDown'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current + 1); }
+      else if (['ArrowUp', 'ArrowLeft', 'PageUp'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); self.goTo(0); }
+      else if (e.key === 'End') { e.preventDefault(); self.goTo(self.total - 1); }
+      self.fadeHints();
+    });
+    addEventListener('hashchange', function() { var i = self.fromHash(); if (i !== null && i !== self.current) self.goTo(i); });
+    var y0;
+    this.deck.addEventListener('touchstart', function(e) { y0 = e.touches[0].clientY; }, { passive: true });
+    this.deck.addEventListener('touchend', function(e) { var dy = y0 - e.changedTouches[0].clientY; if (Math.abs(dy) > 50) self.goTo(self.current + (dy > 0 ? 1 : -1)); });
+  };
+  SlideEngine.prototype.fromHash = function() { var m = /^#(?:slide-)?(\d+)$/.exec(location.hash); var i = m ? +m[1] - 1 : -1; return i >= 0 && i < this.total ? i : null; };
+  SlideEngine.prototype.restore = function() {
+    var i = this.fromHash();
+    if (i === null) { try { var j = parseInt(localStorage.getItem(this.storeKey), 10); if (j > 0 && j < this.total) i = j; } catch (e) {} }
+    if (i) { var self = this; this.current = i; setTimeout(function() { self.slides[i].scrollIntoView({ block: 'start', behavior: 'instant' }); }, 60); }
+  };
+  SlideEngine.prototype.observe = function() {
+    var self = this, obs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) { if (en.isIntersecting) { en.target.classList.add('visible'); self.current = self.slides.indexOf(en.target); self.update(); } });
+    }, { threshold: .5 });
+    this.slides.forEach(function(s) { obs.observe(s); });
+  };
+  SlideEngine.prototype.goTo = function(i) { this.slides[Math.max(0, Math.min(i, this.total - 1))].scrollIntoView({ behavior: 'smooth' }); };
+  SlideEngine.prototype.update = function() {
+    var c = this.current, pct = Math.round((c + 1) / this.total * 100);
+    this.bar.style.width = pct + '%';
+    this.dots.forEach(function(d, i) { i === c ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'); });
+    this.counter.textContent = (c + 1) + ' / ' + this.total + ' · ' + pct + '%';
+    try { history.replaceState(null, '', '#slide-' + (c + 1)); } catch (e) {}
+    try { localStorage.setItem(this.storeKey, String(c)); } catch (e) {}
+  };
+  SlideEngine.prototype.fadeHints = function() { clearTimeout(this.hintTimer); this.hints.classList.add('faded'); };
+
+  const embedded = document.documentElement.hasAttribute('data-embedded');
+  if (!embedded) {
+    const fitStage = () => document.documentElement.style.setProperty('--stage', window.innerHeight + 'px');
+    fitStage();
+    addEventListener('resize', fitStage);
+  }
+  SlideEngine.prototype.goTo = function(index) {
+    const next = this.slides[Math.max(0, Math.min(index, this.total - 1))];
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.deck.scrollTo({ top: next.offsetTop, behavior: embedded || reduceMotion ? 'instant' : 'smooth' });
+  };
+
+  const engine = new SlideEngine();
+  const controls = document.querySelector('.deck-controls');
+  const previous = controls.querySelector('[data-step="-1"]');
+  const next = controls.querySelector('[data-step="1"]');
+  const updatePosition = engine.update.bind(engine);
+  engine.update = function() {
+    updatePosition();
+    previous.disabled = this.current === 0;
+    next.disabled = this.current === this.total - 1;
+  };
+  engine.update();
+  previous.onclick = () => engine.goTo(engine.current - 1);
+  next.onclick = () => engine.goTo(engine.current + 1);
+  if (embedded) {
+    engine.deck.addEventListener('click', () => engine.deck.focus({ preventScroll: true }));
+  }
+  finishSlideRender();
+
+</script>
+</body>
+</html>

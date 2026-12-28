@@ -1,0 +1,117 @@
+{
+  "title": "Explain Dromograph in six slides",
+  "summary": "Each model read the code of Dromograph, a workflow simulator, and made a slide deck that explains how it works.",
+  "task": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here.",
+  "date": "2026-12-28",
+  "subject": {
+    "name": "Dromograph",
+    "href": "https://github.com/theoklitosBam7/dromograph"
+  },
+  "outputNoun": {
+    "one": "deck",
+    "many": "decks"
+  },
+  "preview": {
+    "noun": "Slide",
+    "count": 6,
+    "advanceKey": "ArrowRight",
+    "cover": 3
+  },
+  "liveHint": "Use the left and right arrow keys to move between slides.",
+  "limits": [
+    "Each model ran once. A second run could change the order, mostly where the numbers are close.",
+    "Effort was not the same. Four runs used high effort and five used medium.",
+    "The models ran in three harnesses, each with its own installed skills. The results compare the whole setup, not the model alone.",
+    "The prompts had the same goal but small differences. Hy4 Flash ran first and got no output folder and no instruction to ignore other files. DeepSeek V4.1 Flash ran second, when the folder had only one other file, so its prompt names that file.",
+    "Cost comes from token counts and public API prices. The runs used subscription plans, so nobody paid these amounts.",
+    "The home folder in the prompts is shortened to ~. Nothing else in them was changed."
+  ],
+  "reviews": [
+    {
+      "by": "Claude Opus 5.6",
+      "conflict": "This model also made one of the decks. It graded them without names and said that it did not recognize who made any of them.",
+      "method": "It ran at medium effort, looked at screenshots of all 54 slides and compared the main facts with the repository and the output of the program. It did not run the decks. A separate Claude Opus 5.6 session confirmed the factual errors in its notes.",
+      "verdicts": {
+        "claude-opus-5-6": {
+          "grade": "strong",
+          "note": "Real example data shows how attempts are picked, what decides the finish and what a change does. The facts checked are correct, and the diagrams are clear and readable."
+        },
+        "gpt-6-3-astra": {
+          "grade": "strong",
+          "note": "Large text and one worked example explain import, scheduling, tries and what-ifs, and the facts checked are correct. It leaves out the viewers, command line and MCP server."
+        },
+        "gpt-6-2-sol": {
+          "grade": "strong",
+          "note": "Accurate, readable path from input to code map, with a good retry timeline on slide 3. Diagrams on other slides are simple, and the slide 1 title just touches its subtitle."
+        },
+        "claude-sonnet-5-6": {
+          "grade": "good",
+          "note": "Clear, useful diagrams cover the whole repo, but slide 3 hides the 'picks' arrowhead, slide 4 labels hit a box and a caption, and diagrams crowd the titles on slides 2, 5 and 6."
+        },
+        "claude-haiku-5-5": {
+          "grade": "good",
+          "note": "Clean and easy to read, but slide 3 explains only fail_pct and never says imported jobs repeat recorded attempts. Slide 5 wrongly says every command runs the whole pipeline."
+        },
+        "deepseek-v4-1-flash": {
+          "grade": "good",
+          "note": "Rich, real examples, but slide 1 draws lint ending at 5.5 instead of 5, and slide 2 wrongly says the trace feeds every answer. Slides 2 and 6 are dense with small text."
+        },
+        "gpt-6-luna": {
+          "grade": "weak",
+          "note": "Slide 2's diagram has broken lines and text wider than its box. Raw backticks show on slides 2, 4 and 6, boxes touch on slide 6, and diagram text is too small to present."
+        },
+        "gpt-6-1-terra": {
+          "grade": "weak",
+          "note": "Every slide leaves the bottom quarter or more of the screen empty, with very small text. The diagrams are mostly rows of three generic boxes, so it needs a new layout."
+        },
+        "hy4-flash": {
+          "grade": "weak",
+          "note": "Slide 3's timeline is off scale and gives build the wrong failure time. Slide 4 gives try 42 the wrong time and cuts off text, and slide 6 wrongly links the viewers to publish."
+        }
+      }
+    },
+    {
+      "by": "GPT-6.3 Astra",
+      "conflict": "This model also made one of the decks. It graded them without names and said that it did not recognize who made any of them.",
+      "method": "It ran at medium effort, looked at screenshots of all 54 slides and compared the main facts with the repository. It did not run the decks. A separate Claude Opus 5.6 session confirmed the factual errors in its notes.",
+      "verdicts": {
+        "claude-opus-5-6": {
+          "grade": "strong",
+          "note": "The recorded attempts, timeline and comparison on slides 3–5 explain how the code produces its answers. Slide 6 makes the replay and access rules clear."
+        },
+        "gpt-6-3-astra": {
+          "grade": "strong",
+          "note": "Large, clear diagrams follow one example from import through failure to improvement. Slides 4–6 make the simulation results easy to explain."
+        },
+        "gpt-6-2-sol": {
+          "grade": "strong",
+          "note": "Clear, readable diagrams connect the scheduler, deciding chain and estimated pass rate. Slide 6 gives a useful map of the shared code."
+        },
+        "claude-sonnet-5-6": {
+          "grade": "good",
+          "note": "The diagrams explain the repository well. Slide 4 needs a qualification on the three-point estimate, and slides 2–5 need larger labels."
+        },
+        "gpt-6-luna": {
+          "grade": "good",
+          "note": "Slide 3 explains the difference between waiting and running well. Slides 2–6 need larger diagram labels and less text for a live presentation."
+        },
+        "claude-haiku-5-5": {
+          "grade": "good",
+          "note": "Clean layout and readable diagrams. Slide 3 overstates how quickly retries start, and slide 5 incorrectly says every command follows the same pipeline."
+        },
+        "deepseek-v4-1-flash": {
+          "grade": "good",
+          "note": "The retry timeline and before-and-after comparison are useful. Slide 2 incorrectly makes every analysis depend on a trace. Slide 6 is too dense."
+        },
+        "gpt-6-1-terra": {
+          "grade": "weak",
+          "note": "All six slides leave much of the screen empty. The small text and repeated rows of boxes make the scheduler and analysis hard to explain without an example."
+        },
+        "hy4-flash": {
+          "grade": "weak",
+          "note": "Slide 3 clips a job name. Slide 4 gives the wrong batch size and finish time for try 42. Slide 6 incorrectly routes trace writes through the viewers."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "code": "a8678b",
+  "name": "Claude Haiku 5.5",
+  "modelId": "claude-haiku-5-5",
+  "harness": "Claude Code",
+  "harnessVersion": "2.1.358",
+  "effort": "high",
+  "startedAt": "2026-12-28T16:44:22.925Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 291.9,
+  "requests": 26,
+  "tokens": {
+    "input": 3638083,
+    "cacheRead": 3481617,
+    "cacheWrite": 156414,
+    "output": 60740,
+    "reasoning": 35285,
+    "largestContext": 181352
+  },
+  "listCostUsd": 0.3987,
+  "basePrices": {
+    "input": 0.1,
+    "cacheRead": 0.01,
+    "cacheWrite": 0.2,
+    "output": 0.5
+  },
+  "skills": ["humanizer", "visual-explainer"],
+  "selfCheck": "Looked at 5 of the 6 slides",
+  "followUps": 0
+}

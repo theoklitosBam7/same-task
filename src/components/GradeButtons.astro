@@ -1,0 +1,94 @@
+---
+import { GRADE_LABELS, GRADE_MEANINGS, GRADES } from "@/lib/grades";
+
+interface Props {
+  /** Which result the buttons grade: "main", "second" or "live". */
+  target: string;
+}
+
+const { target } = Astro.props;
+---
+
+<div aria-label="Grade" class="grades" data-grades={target} role="group">
+  {GRADES.map((grade) => (
+    <button aria-pressed="false" data-grade={grade} type="button">
+      <svg aria-hidden="true" class="mark">
+        <use href={`#mark-${grade}`} />
+      </svg>
+      <span>
+        <strong>{GRADE_LABELS[grade]}</strong>
+        <small>{GRADE_MEANINGS[grade]}</small>
+      </span>
+    </button>
+  ))}
+</div>
+
+<style>
+  .grades {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.75rem;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+    background: transparent;
+    line-height: 1.2;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button:hover {
+    border-color: var(--ink);
+  }
+
+  button[aria-pressed="true"] {
+    border-color: var(--pencil);
+    background: color-mix(in srgb, var(--pencil) 13%, transparent);
+  }
+
+  strong,
+  small {
+    display: block;
+  }
+
+  strong {
+    font-weight: 650;
+  }
+
+  small {
+    color: var(--ink-soft);
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .mark {
+    flex: none;
+    width: 1.35rem;
+    height: 1.35rem;
+    stroke: var(--ink-soft);
+    stroke-width: 10;
+  }
+
+  [aria-pressed="true"] .mark {
+    stroke: var(--pencil);
+  }
+
+  @media (max-width: 40rem) {
+    .grades {
+      width: 100%;
+    }
+
+    button {
+      flex: 1;
+      flex-direction: column;
+      gap: 0.3rem;
+      padding-inline: 0.2rem;
+      text-align: center;
+    }
+  }
+</style>

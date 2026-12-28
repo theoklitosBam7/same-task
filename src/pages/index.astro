@@ -1,0 +1,223 @@
+---
+import Page from "@/layouts/Page.astro";
+import {
+  getExperiments,
+  getRuns,
+  previewPath,
+  sitePath,
+} from "@/lib/experiments";
+import { countWord, longDate } from "@/lib/format";
+import { letterFor } from "@/lib/letters";
+
+const experiments = await Promise.all(
+  (await getExperiments()).map(async (experiment) => ({
+    ...experiment,
+    runs: await getRuns(experiment.id),
+  })),
+);
+---
+
+<Page
+  description="Several AI models get the same task. Grade their results blind, then see the model, the time and the cost."
+  title="Same Task"
+>
+  <section class="wrap opening">
+    <h1>Judge the work before you see who made it</h1>
+    <p class="lead">
+      Several AI models get the same task. You grade each result by letter, then
+      see which model made it, how long it took and what it cost.
+    </p>
+  </section>
+
+  <section class="wrap">
+    <h2>Experiments</h2>
+    <ol class="experiments">
+      {experiments.map(({ data, id, runs }) => (
+        <li data-experiment={id}>
+          <div class="about">
+            <h3>
+              <a href={sitePath(`experiments/${id}/`)}>{data.title}</a>
+            </h3>
+            <p>{data.summary}</p>
+            <p class="facts">
+              {runs.length} models, {longDate(data.date)}
+            </p>
+            <a class="action" data-start href={sitePath(`experiments/${id}/`)}>
+              {`Grade the ${countWord(runs.length)} ${data.outputNoun.many}`}
+            </a>
+          </div>
+          {/* The same link as the title, so only a pointer needs it. */}
+          <a
+            aria-hidden="true"
+            class="sheet"
+            data-sheet
+            href={sitePath(`experiments/${id}/`)}
+            tabindex="-1"
+          >
+            {runs.map((run, index) => (
+              <span class="frame" data-code={run.code}>
+                <img
+                  alt=""
+                  height="720"
+                  loading="lazy"
+                  src={previewPath(id, run.code, data.preview.cover)}
+                  width="1280"
+                />
+                <span class="caption">
+                  <span class="letter" data-letter>
+                    {letterFor(index)}
+                  </span>
+                  <svg class="mark">
+                    <use />
+                  </svg>
+                </span>
+              </span>
+            ))}
+          </a>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="wrap rules">
+    <h2>How it works</h2>
+    <p>
+      Every model gets the same goal, and the first finished result counts. Poor
+      results are published too, and nobody edits them.
+    </p>
+    <p>
+      Each result comes with its exact prompt, its token counts and the known
+      limits of the comparison, so you can check the numbers yourself.
+    </p>
+    <p>
+      Your grades stay in your browser. Nobody collects them. Some results load
+      fonts from Google when you open them live.
+    </p>
+  </section>
+</Page>
+
+<script>
+  import { letterFor } from "@/lib/letters";
+  import { loadJudgement, saveJudgement, showMark } from "@/scripts/grades";
+
+  /** Shows the same random letters as the grading page, and the grades so far. */
+  function showProgress(item: HTMLElement): void {
+    const experiment = item.dataset.experiment!;
+    const sheet = item.querySelector("[data-sheet]")!;
+    const frames = new Map(
+      [...sheet.querySelectorAll<HTMLElement>("[data-code]")].map((frame) => [
+        frame.dataset.code!,
+        frame,
+      ]),
+    );
+    const judgement = loadJudgement(experiment, [...frames.keys()]);
+    saveJudgement(experiment, judgement);
+    judgement.order.forEach((code, index) => {
+      const frame = frames.get(code)!;
+      frame.querySelector("[data-letter]")!.textContent = letterFor(index);
+      showMark(frame.querySelector(".mark")!, judgement.grades[code]);
+      sheet.append(frame);
+    });
+
+    const graded = Object.keys(judgement.grades).length;
+    const start = item.querySelector<HTMLAnchorElement>("[data-start]")!;
+    if (graded === frames.size) {
+      start.textContent = "See results";
+      start.href += "results/";
+    } else if (graded > 0) {
+      start.textContent = `Continue grading, ${graded} of ${frames.size} done`;
+    }
+  }
+
+  document
+    .querySelectorAll<HTMLElement>("[data-experiment]")
+    .forEach(showProgress);
+</script>
+
+<style>
+  .opening {
+    display: grid;
+    gap: 1.4rem 4rem;
+    padding-block: 1rem 3.5rem;
+  }
+
+  .experiments {
+    margin-top: 1rem;
+    list-style: none;
+  }
+
+  .experiments li {
+    display: grid;
+    gap: 1.4rem 3rem;
+    padding-block: 1.6rem 2.4rem;
+    border-top: 1.5px solid var(--rule);
+  }
+
+  h3 {
+    font-size: 1.35rem;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+
+  .about p {
+    margin-top: 0.6rem;
+  }
+
+  .facts {
+    color: var(--ink-soft);
+  }
+
+  .about .action {
+    margin-top: 1.1rem;
+  }
+
+  .sheet {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+    gap: 0.7rem;
+    align-content: start;
+    text-decoration: none;
+  }
+
+  .sheet:hover img {
+    box-shadow: 0 0 0 2px var(--ink);
+  }
+
+  .caption {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding-block: 0.45rem 0.3rem;
+    font-size: 1.6rem;
+  }
+
+  .caption .mark {
+    width: 1.1rem;
+    height: 1.1rem;
+    stroke-width: 10;
+  }
+
+  .rules {
+    padding-top: 2.5rem;
+  }
+
+  .rules p {
+    max-width: 66ch;
+    margin-top: 0.8rem;
+  }
+
+  @media (min-width: 64rem) {
+    .opening {
+      grid-template-columns: 1.15fr 1fr;
+      align-items: end;
+    }
+
+    .experiments li {
+      grid-template-columns: 1fr 2fr;
+    }
+
+    .sheet {
+      grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    }
+  }
+</style>

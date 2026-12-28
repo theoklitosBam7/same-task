@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How Dromograph Works — Repo Tour</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23141311'/%3E%3Cpath d='M12 44h10l6-24 8 32 6-18h10' fill='none' stroke='%23d9533f' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add('js');</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --font-display: 'Instrument Serif', Georgia, serif;
+    --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --bg: #fbfaf7; --surface: #f1efe9; --border: #dedbd2; --border-bright: #8b877e;
+    --text: #141311; --text-dim: #57544e; --accent: #b33525; --accent-dim: rgba(179,53,37,.12);
+    --ok: #1e6b43; --risk: #a01d48; --warn: #a3630a; --blue: #2a5b84;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111110; --surface: #1c1b19; --border: #302e2b; --border-bright: #717069;
+      --text: #f2f0eb; --text-dim: #a6a29a; --accent: #eb6d54; --accent-dim: rgba(235,109,84,.14);
+      --ok: #6fc495; --risk: #f284aa; --warn: #e0a94e; --blue: #7db2dd;
+    }
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font-body); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background-image: linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 24px 24px; opacity: .28;
+  }
+  ::selection { background: var(--accent-dim); }
+
+  /* ===== ENGINE ===== */
+  .stage { position: relative; width: 1200px; height: 800px; margin: 0 auto; overflow: hidden; }
+  .deck { width: 1200px; height: 800px; transform-origin: top left; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  .slide {
+    height: 800px; scroll-snap-align: start; overflow: hidden; position: relative; isolation: isolate;
+    display: flex; flex-direction: column; justify-content: center; gap: 20px;
+    padding: 44px clamp(32px, 6vw, 96px);
+    transition: opacity .6s cubic-bezier(.16,1,.3,1), transform .6s cubic-bezier(.16,1,.3,1);
+  }
+  .js .slide { opacity: 0; transform: translateY(32px); }
+  .slide.visible { opacity: 1; transform: none; }
+  .js .slide .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; }
+  .slide.visible .reveal { opacity: 1; transform: none; }
+  .slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+  .slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+  .slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+
+  /* ===== DELIVERY CHECK: reduced motion doubles as the fit test ===== */
+  @media (prefers-reduced-motion: reduce) {
+    .deck { scroll-behavior: auto; }
+    .slide, .slide .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .slide[data-slide-check] { outline: 4px solid var(--risk); outline-offset: -4px; }
+    .slide[data-slide-check="auto-fit"] { outline-color: var(--accent); }
+    .slide[data-slide-check]::after {
+      content: attr(data-slide-check-label); position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 6px 10px; border-radius: 4px; color: var(--bg); background: var(--risk); font: 600 12px/1.2 var(--font-mono); pointer-events: none;
+    }
+    .slide[data-slide-check="auto-fit"]::after { background: var(--accent); }
+  }
+
+  /* ===== CHROME ===== */
+  .deck-progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); z-index: 100; transition: width .3s; pointer-events: none; }
+  .deck-dots {
+    position: fixed; right: clamp(12px, 2vw, 24px); top: 50%; transform: translateY(-50%); z-index: 100;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 6px; width: 32px;
+    max-height: 560px; overflow-y: auto; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); transition: width .2s;
+  }
+  .deck-dots:hover, .deck-dots:focus-within { align-items: stretch; width: min(260px, calc(100vw - 32px)); border: 1px solid var(--border); }
+  .deck-dot {
+    display: grid; grid-template-columns: 8px minmax(0,1fr); align-items: center; gap: 0; width: 20px; min-height: 24px;
+    padding: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim);
+    font: 500 12px/1.2 var(--font-mono); text-align: left; cursor: pointer;
+  }
+  .deck-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; justify-self: center; }
+  .deck-dot-label { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; text-overflow: ellipsis; transition: max-width .2s, opacity .2s; }
+  .deck-dots:hover .deck-dot, .deck-dots:focus-within .deck-dot { gap: 10px; width: 100%; }
+  .deck-dots:hover .deck-dot-label, .deck-dots:focus-within .deck-dot-label { max-width: 200px; opacity: 1; }
+  .deck-dot:hover { color: var(--text); }
+  .deck-dot[aria-current="true"] { color: var(--accent); }
+  .deck-dot[aria-current="true"]::before { opacity: 1; transform: scale(1.4); }
+  .deck-dot:focus-visible, .deck-panel__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .deck-counter, .deck-hints { position: fixed; bottom: 18px; z-index: 100; font: 500 12px var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-counter { right: clamp(16px, 2vw, 28px); }
+  .deck-hints { left: 50%; transform: translateX(-50%); transition: opacity .5s; white-space: nowrap; }
+  .deck-hints.faded { opacity: 0; pointer-events: none; }
+  .deck-overlay { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; padding: 24px; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); }
+  .deck-overlay.open { display: grid; }
+  .deck-panel { width: min(560px, 86vw); max-height: 640px; overflow: auto; padding: 16px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-family: var(--font-mono); box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  .deck-panel:focus { outline: none; }
+  .deck-panel__header { margin: 2px 10px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+  .deck-panel__button { display: flex; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: 14px/1.3 var(--font-body); text-align: left; cursor: pointer; }
+  .deck-panel__button:hover, .deck-panel__button[aria-current="true"] { background: var(--accent-dim); color: var(--text); }
+  .deck-panel__number { min-width: 22px; font: 500 12px/1.6 var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-help-row { display: flex; justify-content: space-between; gap: 24px; padding: 7px 10px; font-size: 13px; }
+  .deck-help-row kbd { padding: 2px 8px; border: 1px solid var(--border-bright); border-radius: 4px; font: inherit; }
+
+  /* ===== SKIN: Blueprint figures + Editorial type ===== */
+  .slide__label { font: 600 clamp(12px, 1.15vw, 14px) var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+  .slide__hero { font: 400 clamp(46px, 6vw, 82px)/.98 var(--font-display); letter-spacing: -.03em; text-wrap: balance; max-width: 18ch; }
+  .slide__heading { font: 400 clamp(30px, 4.2vw, 54px)/1.06 var(--font-display); letter-spacing: -.02em; text-wrap: balance; max-width: 30ch; }
+  .slide__body { font-size: clamp(17px, 1.55vw, 20px); line-height: 1.45; color: var(--text-dim); max-width: 56ch; text-wrap: pretty; }
+  .slide--title { justify-content: flex-start; padding-top: 56px; }
+  .slide--title .slide__hero { margin-top: -4px; }
+  .slide__meta { display: flex; gap: 28px; flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--border); font: 500 clamp(12px, 1.1vw, 14px) var(--font-mono); color: var(--text-dim); }
+  .slide__meta b { color: var(--text); font-weight: 600; }
+
+  .figure { width: 100%; }
+  .figure svg { display: block; width: 100%; height: auto; max-height: 400px; }
+  figcaption { margin-top: 10px; font-size: clamp(15px, 1.3vw, 17px); line-height: 1.4; color: var(--text-dim); max-width: 82ch; }
+  figcaption b { color: var(--text); font-weight: 600; }
+
+  /* SVG drawing primitives */
+  .grid-line { stroke: var(--border); stroke-width: 1; }
+  .bnd { fill: none; stroke: var(--border-bright); stroke-width: 1.5; stroke-dasharray: 7 6; }
+  .bnd-t { font: 600 15px var(--font-mono); fill: var(--text-dim); letter-spacing: .08em; }
+  .node { fill: var(--surface); stroke: var(--border-bright); stroke-width: 2; }
+  .node.key { fill: var(--bg); stroke: var(--accent); stroke-width: 3; }
+  .node.quiet { fill: none; stroke: var(--border); stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .edge { fill: none; stroke: var(--text-dim); stroke-width: 2.5; marker-end: url(#ah); }
+  .edge.hot { stroke: var(--accent); stroke-width: 3.5; }
+  .edge.dim { stroke: var(--border-bright); stroke-width: 2; stroke-dasharray: 5 5; }
+  .wait { fill: none; stroke: var(--warn); stroke-width: 3; stroke-dasharray: 6 5; }
+  .bar { fill: var(--text); }
+  .bar.hot { fill: var(--accent); }
+  .bar.quiet { fill: var(--border-bright); }
+  .bar.wait { fill: none; stroke: var(--warn); stroke-width: 3; stroke-dasharray: 6 4; }
+  .nl { font: 600 22px var(--font-body); fill: var(--text); text-anchor: middle; }
+  .ns { font: 500 15px var(--font-mono); fill: var(--text-dim); text-anchor: middle; }
+  .el { font: 500 17px var(--font-body); fill: var(--text-dim); text-anchor: middle; }
+  .el.hot { font-weight: 600; fill: var(--accent); }
+  .mono { font: 500 15px var(--font-mono); fill: var(--text-dim); }
+  .mono.dark { fill: var(--text); font-weight: 600; }
+  .tag-key { font: 600 16px var(--font-mono); fill: var(--accent); }
+  .tag-risk { font: 600 16px var(--font-mono); fill: var(--risk); }
+  .tag-ok { font: 600 16px var(--font-mono); fill: var(--ok); }
+  .dim-line { stroke: var(--warn); stroke-width: 1.5; }
+  .mark { font: 700 22px var(--font-mono); fill: var(--risk); }
+
+  /* Layer map on slide 2 */
+  .layer-map { display: grid; gap: 10px; width: 100%; }
+  .layer {
+    display: grid; grid-template-columns: clamp(120px, 12vw, 168px) 1fr; align-items: center;
+    gap: 18px; padding: 12px clamp(12px, 1.5vw, 20px);
+    border: 1.5px dashed var(--border-bright); background: color-mix(in srgb, var(--surface) 55%, transparent);
+  }
+  .layer.core { border-color: var(--accent); border-style: solid; background: var(--accent-dim); }
+  .layer-id { display: flex; align-items: center; gap: 10px; font: 600 14px var(--font-mono); letter-spacing: .06em; color: var(--text-dim); }
+  .layer-id .num { display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--border-bright); border-radius: 50%; font-size: 13px; color: var(--text); }
+  .layer.core .layer-id, .layer.core .layer-id .num { color: var(--accent); border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { padding: 5px 10px; border: 1px solid var(--border-bright); border-radius: 4px; background: var(--bg); font: 500 clamp(13px, 1.05vw, 15px) var(--font-mono); color: var(--text); }
+  .chip.key { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .layer-note { margin-top: 2px; font: 500 clamp(14px, 1.2vw, 16px) var(--font-body); color: var(--text-dim); }
+
+  /* Slide 4: three panels */
+  .panels { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: clamp(16px, 2.2vw, 32px); align-items: start; }
+  .panel { min-width: 0; border-top: 2px solid var(--border-bright); padding-top: 12px; }
+  .panel.hot { border-top-color: var(--accent); }
+  .panel h3 { font: 600 15px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 10px; }
+  .panel.hot h3 { color: var(--accent); }
+  .panel svg { display: block; width: 100%; height: auto; max-height: 260px; }
+  .fix-line { font: 500 clamp(16px, 1.45vw, 19px)/1.35 var(--font-body); color: var(--text); margin-top: 8px; }
+  .fix-line span { color: var(--accent); font-weight: 600; }
+
+  /* Slide 5: split */
+  .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(24px, 3.5vw, 56px); align-items: center; }
+  .split svg { display: block; width: 100%; height: auto; max-height: 370px; }
+  .edit-list { list-style: none; display: grid; gap: 10px; }
+  .edit-list li { display: grid; grid-template-columns: 168px 1fr; gap: 12px; align-items: baseline; font-size: clamp(15px, 1.3vw, 18px); color: var(--text-dim); }
+  .edit-list code { font: 600 15px var(--font-mono); color: var(--text); }
+  .result-strip { margin-top: 18px; padding: 12px 16px; border: 1px solid var(--border-bright); background: var(--surface); display: flex; align-items: baseline; gap: 18px; }
+  .result-strip .val { font: 400 clamp(28px, 2.7vw, 36px)/1 var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .result-strip .txt { font: 500 14px var(--font-mono); color: var(--text-dim); }
+  .result-strip .txt code { white-space: nowrap; font-size: 12px; }
+
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="deck">
+
+  <section class="slide slide--title">
+    <p class="slide__label reveal">Dromograph · repository tour</p>
+    <h1 class="slide__hero reveal">It simulates workflows. It never runs them.</h1>
+    <p class="slide__body reveal">Reads finished GitHub Actions runs, explains what decided each finish time, and tests changes across 1,000 simulated tries.</p>
+    <figure class="figure reveal">
+      <svg viewBox="0 0 1160 250" role="img" aria-label="GitHub reads feed a flow file; an offline core simulates events, sweeps 1000 tries, and feeds viewers">
+        <defs><marker id="ah" viewBox="0 0 16 16" refX="14" refY="8" markerWidth="16" markerHeight="16" orient="auto" markerUnits="userSpaceOnUse"><path d="M2 2 L14 8 L2 14 z" fill="var(--text-dim)"/></marker></defs>
+        <rect class="bnd" x="240" y="14" width="900" height="214" rx="8"/>
+        <text class="bnd-t" x="260" y="38">OFFLINE · SIMULATED ONLY</text>
+        <rect class="node" x="30" y="96" width="160" height="72" rx="6"/>
+        <text class="nl" x="110" y="126">gh reads</text>
+        <text class="ns" x="110" y="150">github.blood</text>
+        <rect class="node" x="260" y="96" width="190" height="72" rx="6"/>
+        <text class="nl" x="355" y="126">Flow JSON</text>
+        <text class="ns" x="355" y="150">tasks · history</text>
+        <rect class="node key" x="494" y="96" width="190" height="72" rx="6"/>
+        <text class="nl" x="589" y="126">simulate</text>
+        <text class="ns" x="589" y="150">virtual clock</text>
+        <rect class="node" x="728" y="96" width="190" height="72" rx="6"/>
+        <text class="nl" x="823" y="126">1,000 tries</text>
+        <text class="ns" x="823" y="150">seeds 0–999</text>
+        <rect class="node" x="962" y="96" width="168" height="72" rx="6"/>
+        <text class="nl" x="1046" y="126">Viewers</text>
+        <text class="ns" x="1046" y="150">gui · tui · text</text>
+        <path class="edge" d="M190 132 H252"/>
+        <path class="edge" d="M450 132 H486"/>
+        <path class="edge hot" d="M684 132 H720"/>
+        <path class="edge" d="M918 132 H954"/>
+        <text class="el" x="225" y="82">imports</text>
+        <text class="el" x="472" y="82">validate</text>
+        <text class="el hot" x="706" y="82">draws</text>
+        <text class="el" x="940" y="82">feeds</text>
+        <text class="mono" x="260" y="208">No command, agent or network request runs a job · every result is labeled simulated</text>
+      </svg>
+      <figcaption><b>One data path:</b> imported runs become a flow file, the virtual clock draws events, and 1,000 tries turn those events into explanations and views.</figcaption>
+    </figure>
+    <p class="slide__meta reveal"><span><b>24</b> flat <code>.blood</code> files</span><span>Blood <b>0.0.25</b></span><span>Offline except <code>dromograph github</code></span></p>
+  </section>
+
+  <section class="slide">
+    <p class="slide__label reveal">01 · Source map</p>
+    <h2 class="slide__heading reveal">One flat folder, five working layers</h2>
+    <figure class="figure reveal">
+      <div class="layer-map">
+        <div class="layer">
+          <div class="layer-id"><span class="num">1</span>ENTRY</div>
+          <div class="chips"><span class="chip key">main.blood</span></div>
+        </div>
+        <div class="layer">
+          <div class="layer-id"><span class="num">2</span>INPUT</div>
+          <div class="chips"><span class="chip">github.blood</span><span class="chip">actions.blood</span><span class="chip">guide.blood</span><span class="chip">imports.blood</span><span class="chip">periods.blood</span><span class="chip">markdown.blood</span></div>
+        </div>
+        <div class="layer">
+          <div class="layer-id"><span class="num">3</span>MODEL</div>
+          <div class="chips"><span class="chip">model.blood</span><span class="chip">trace.blood</span><span class="chip">publish.blood</span><span class="chip">protocol.blood</span></div>
+        </div>
+        <div class="layer core">
+          <div class="layer-id"><span class="num">4</span>CORE</div>
+          <div class="chips"><span class="chip key">engine.blood</span><span class="chip key">insight.blood</span><span class="chip key">tries.blood</span><span class="chip key">change.blood</span></div>
+        </div>
+        <div class="layer">
+          <div class="layer-id"><span class="num">5</span>VIEW</div>
+          <div class="chips"><span class="chip">viewer.blood</span><span class="chip">terminal.blood</span><span class="chip">desktop.blood</span><span class="chip">diagram.blood</span></div>
+        </div>
+      </div>
+      <figcaption><b>Each <code>*_tests.blood</code> sits beside its source;</b> <code>tests/smoke.py</code> checks the built binary. Commands enter at <code>main.blood</code> and the core never touches the host.</figcaption>
+    </figure>
+    <p class="slide__body reveal">State, wording and colors stay in <code>viewer.blood</code>. <code>terminal.blood</code> and <code>desktop.blood</code> hold only layout and input.</p>
+  </section>
+
+  <section class="slide">
+    <p class="slide__label reveal">02 · Simulation core</p>
+    <h2 class="slide__heading reveal">A virtual clock emits replayable events</h2>
+    <figure class="figure reveal">
+      <svg viewBox="0 0 1160 420" role="img" aria-label="Timing staff showing changes passing, build waiting 15 minutes 1 second for a runner and failing, followed by the event and replay gate">
+        <path class="grid-line" d="M220 68 V300 M470 68 V300 M720 68 V300 M970 68 V300 M1070 68 V300"/>
+        <text class="mono" x="220" y="58">0:00</text><text class="mono" x="466" y="58">5:00</text><text class="mono" x="716" y="58">10:00</text><text class="mono" x="966" y="58">15:00</text>
+        <text class="nl" x="40" y="120">changes</text><text class="nl" x="40" y="210">build</text><text class="nl" x="40" y="280">test</text>
+        <!-- changes lane -->
+        <rect class="bar wait" x="220" y="104" width="12" height="24" rx="2"/>
+        <rect class="bar" x="232" y="104" width="48" height="24" rx="2"/>
+        <text class="mono dark" x="292" y="122">#1 passed · 0:10</text>
+        <!-- dependency -->
+        <path class="edge dim" d="M280 132 V178"/>
+        <!-- build lane: runner wait + failure -->
+        <rect class="bar wait" x="280" y="194" width="776" height="24" rx="2"/>
+        <rect class="bar hot" x="1056" y="194" width="14" height="24" rx="2"/>
+        <text class="mark" x="1082" y="214">✗</text>
+        <path class="dim-line" d="M280 168 H1056 M280 162 V174 M1056 162 V174"/>
+        <text class="mono" x="668" y="158">no runner · 15 min 1 s</text>
+        <text class="tag-risk" x="300" y="238">build #1 failed after 15 min 11 s</text>
+        <!-- test lane -->
+        <rect class="bar quiet" x="280" y="270" width="776" height="16" rx="2"/>
+        <text class="mono" x="670" y="264">needs build · not launched</text>
+        <!-- bottom chain -->
+        <rect class="node" x="40" y="326" width="300" height="66" rx="6"/>
+        <text class="nl" x="190" y="354">Failure draw</text>
+        <text class="ns" x="190" y="376">xxh64(id#attempt, seed) % 100</text>
+        <rect class="node" x="386" y="326" width="300" height="66" rx="6"/>
+        <text class="nl" x="536" y="354">Attempt plan</text>
+        <text class="ns" x="536" y="376">history or ticks + fail_pct</text>
+        <rect class="node key" x="732" y="326" width="388" height="66" rx="6"/>
+        <text class="nl" x="926" y="354">Trace → replay_ok</text>
+        <text class="ns" x="926" y="376">version + flow + Vec&lt;Event&gt; must match</text>
+        <path class="edge" d="M340 359 H378"/><path class="edge hot" d="M686 359 H724"/>
+        <text class="tag-key" x="40" y="28">clock jumps to next completion · timeout · cancellation</text>
+      </svg>
+      <figcaption><b>Each attempt starts at <code>start</code>, waits for a runner until <code>launch</code>, then runs or fails.</b> A saved trace replays only when <code>simulate</code> returns identical events for its version.</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide">
+    <p class="slide__label reveal">03 · Tries and insight</p>
+    <h2 class="slide__heading reveal">1,000 tries turn events into a fix order</h2>
+    <div class="panels reveal">
+      <div class="panel">
+        <h3>Parallel sweep</h3>
+        <svg viewBox="0 0 320 230" role="img" aria-label="1000 seeds split into 25 shares of 40 tries and merged in seed order">
+          <rect class="node key" x="60" y="18" width="200" height="44" rx="5"/>
+          <text class="nl" x="160" y="46">seeds 0–999</text>
+          <path class="edge hot" d="M160 62 V92"/>
+          <rect class="node" x="20" y="96" width="280" height="42" rx="5"/>
+          <text class="ns" x="160" y="122">25 shares × 40 · Tasks</text>
+          <path class="edge" d="M160 138 V168"/>
+          <rect class="node" x="20" y="172" width="280" height="42" rx="5"/>
+          <text class="ns" x="160" y="198">merged in seed order</text>
+        </svg>
+        <p class="fix-line">Every pool size uses the <span>same seeds</span>, so comparisons stay fair.</p>
+      </div>
+      <div class="panel hot">
+        <h3>Deciding chain</h3>
+        <svg viewBox="0 0 360 230" role="img" aria-label="Two tried runs, each with a heavy chain of attempts from tick zero to finish">
+          <text class="mono dark" x="12" y="30">try 0 · failed 15:11</text>
+          <rect class="bar" x="12" y="44" width="36" height="22" rx="2"/>
+          <rect class="bar wait" x="48" y="44" width="180" height="22"/>
+          <rect class="bar hot" x="228" y="44" width="116" height="22" rx="2"/>
+          <text class="mono" x="12" y="82">changes #1 → build #1 (no runner)</text>
+          <text class="mono dark" x="12" y="116">try 42 · passed 8:00</text>
+          <rect class="bar" x="12" y="130" width="36" height="22" rx="2"/>
+          <rect class="bar hot" x="48" y="130" width="148" height="22" rx="2"/>
+          <rect class="bar hot" x="196" y="130" width="148" height="22" rx="2"/>
+          <text class="mono" x="12" y="168">each attempt starts when the prior ends</text>
+          <text class="tag-key" x="12" y="208">0 → finish, no gap unaccounted</text>
+        </svg>
+        <p class="fix-line"><code>study</code> walks events into <span>spans</span>; <code>survey</code> adds all passing chains.</p>
+      </div>
+      <div class="panel">
+        <h3>Fix lines</h3>
+        <svg viewBox="0 0 320 230" role="img" aria-label="Focus summary with failure share and average deciding time">
+          <text class="mono" x="12" y="30">over all 1,000 tries</text>
+          <text class="tag-risk" x="12" y="66">Fix first · 62%</text>
+          <rect class="bar quiet" x="12" y="80" width="276" height="14" rx="2"/>
+          <rect class="bar hot" x="12" y="80" width="171" height="14" rx="2"/>
+          <text class="mono" x="12" y="114">build · no runner</text>
+          <text class="tag-ok" x="12" y="152">Then · 3:50 of 8:00</text>
+          <rect class="bar quiet" x="12" y="166" width="276" height="14" rx="2"/>
+          <rect class="bar" x="12" y="166" width="132" height="14" rx="2"/>
+          <text class="mono" x="12" y="200">slowest deciding job</text>
+        </svg>
+        <p class="fix-line">Estimates, not measurements: <span>failures are independent</span> across tasks and tries.</p>
+      </div>
+    </div>
+    <figure class="figure reveal">
+      <figcaption><b>Every try is counted once:</b> passing chains sum to the total finish time; failing tries land in a task failure, <code>over_budget</code>, or <code>cancelled</code>.</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide">
+    <p class="slide__label reveal">04 · What-if and search</p>
+    <h2 class="slide__heading reveal">Edits replace attempts in place, then reuse the sweep</h2>
+    <div class="split reveal">
+      <svg viewBox="0 0 560 310" role="img" aria-label="Before and after attempt slots with one replaced in place, feeding the fast try runner and reuse check">
+        <text class="mono dark" x="20" y="30">opened run · readings[0]</text>
+        <rect class="node" x="20" y="44" width="150" height="46" rx="4"/><text class="ns" x="95" y="72">changes #1</text>
+        <rect class="node" x="184" y="44" width="150" height="46" rx="4"/><text class="ns" x="259" y="72">build #1 · fail</text>
+        <rect class="node" x="348" y="44" width="150" height="46" rx="4"/><text class="ns" x="423" y="72">test #1</text>
+        <path class="edge hot" d="M259 96 V132"/>
+        <text class="tag-key" x="272" y="120">changed_job</text>
+        <text class="mono dark" x="20" y="158">what-if · readings[last]</text>
+        <rect class="node" x="20" y="172" width="150" height="46" rx="4"/><text class="ns" x="95" y="200">changes #1</text>
+        <rect class="node key" x="184" y="172" width="150" height="46" rx="4"/><text class="ns" x="259" y="200">build #1 · pass</text>
+        <rect class="node" x="348" y="172" width="150" height="46" rx="4"/><text class="ns" x="423" y="200">test #1</text>
+        <text class="mono" x="20" y="248">same attempt count · same order · one reason to differ</text>
+        <rect class="node" x="20" y="264" width="238" height="38" rx="4"/><text class="ns" x="139" y="288">run_try_fast + cache</text>
+        <rect class="node" x="302" y="264" width="238" height="38" rx="4"/><text class="ns" x="421" y="288">same_try pool reuse</text>
+      </svg>
+      <div>
+        <ul class="edit-list">
+          <li><code>time=50%</code><span>scales every attempt's run time</span></li>
+          <li><code>runner=at-once</code><span>removes runner waits</span></li>
+          <li><code>failures=none</code><span>replaces failed attempts</span></li>
+          <li><code>skip="JOB"</code><span>drops a dependency</span></li>
+        </ul>
+        <div class="result-strip">
+          <span class="val">43% → 65%</span>
+          <span class="txt">simulated pass rate<br><code>what-if example build runner=at-once</code></span>
+        </div>
+      </div>
+    </div>
+    <figure class="figure reveal">
+      <figcaption><b><code>Search</code> tests single edits one at a time</b> for <code>improve</code> and <code>Best changes</code>; the opened run never changes, and <code>ensure_atlas</code> rebuilds the pool map only when needed.</figcaption>
+    </figure>
+  </section>
+
+  <section class="slide">
+    <p class="slide__label reveal">05 · Surfaces and boundaries</p>
+    <h2 class="slide__heading reveal">One offline core, many surfaces, one check chain</h2>
+    <figure class="figure reveal">
+      <svg viewBox="0 0 1160 360" role="img" aria-label="Offline core with CLI commands, viewer state and safe writes; gh reads outside the boundary; verification chain below">
+        <rect class="bnd" x="20" y="22" width="1120" height="226" rx="8"/>
+        <text class="bnd-t" x="40" y="46">OFFLINE CORE · deterministic stdout</text>
+        <rect class="node" x="40" y="70" width="300" height="132" rx="6"/>
+        <text class="nl" x="190" y="100">Commands</text>
+        <text class="ns" x="190" y="128">explain · tries · what-if</text>
+        <text class="ns" x="190" y="152">improve · run · replay</text>
+        <text class="ns" x="190" y="176">diagram · mcp · actions</text>
+        <rect class="node key" x="396" y="70" width="320" height="132" rx="6"/>
+        <text class="nl" x="556" y="100">viewer.blood</text>
+        <text class="ns" x="556" y="128">opened run is immutable</text>
+        <text class="ns" x="556" y="152">one what-if, last in readings</text>
+        <text class="ns" x="556" y="176">playback · wording · colors</text>
+        <rect class="node" x="772" y="70" width="170" height="132" rx="6"/>
+        <text class="nl" x="857" y="124">gui · tui</text>
+        <text class="ns" x="857" y="152">layout + input</text>
+        <rect class="node" x="980" y="70" width="140" height="132" rx="6"/>
+        <text class="nl" x="1050" y="120">publish</text>
+        <text class="ns" x="1050" y="146">new paths only</text>
+        <text class="ns" x="1050" y="170">no aliases</text>
+        <path class="edge" d="M340 136 H388"/><path class="edge" d="M716 136 H764"/><path class="edge" d="M942 136 H972"/>
+        <text class="mono" x="40" y="230">MCP: bounded inline data, no paths · host timing and errors go to stderr</text>
+        <rect class="node" x="20" y="288" width="220" height="52" rx="5"/>
+        <text class="nl" x="130" y="311">gh · reads only</text>
+        <text class="ns" x="130" y="330">dromograph github</text>
+        <path class="edge" d="M130 288 V248"/>
+        <text class="tag-key" x="280" y="278">VERIFY</text>
+        <rect class="node" x="280" y="288" width="860" height="52" rx="5"/>
+        <text class="ns" x="710" y="319">blood test → blood check → blood lint → blood build → python3 tests/smoke.py</text>
+      </svg>
+      <figcaption><b>Only <code>github.blood</code> starts a program</b>, through <code>ask</code> with fixed read-only <code>gh</code> arguments. Threaded and inline runs produce byte-identical stdout.</figcaption>
+    </figure>
+  </section>
+
+</div>
+</div>
+
+<script>
+  function fitDeck() {
+    var stage = document.querySelector('.stage'), deck = document.querySelector('.deck');
+    var scale = Math.min(1, document.body.clientWidth / 1200);
+    deck.style.transform = 'scale(' + scale + ')';
+    stage.style.width = (1200 * scale) + 'px';
+    stage.style.height = (800 * scale) + 'px';
+  }
+  fitDeck();
+  addEventListener('resize', fitDeck);
+
+  // ===== DELIVERY CHECK (copy as is) =====
+  function autoFit() {
+    document.querySelectorAll('.slide__kpi-val').forEach(function(el) {
+      if (el.scrollWidth > el.clientWidth) {
+        el.style.transform = 'scale(' + el.clientWidth / el.scrollWidth + ')'; el.style.transformOrigin = 'left top';
+        el.closest('.slide').setAttribute('data-auto-fit', 'KPI value');
+      }
+    });
+    document.querySelectorAll('.slide--quote blockquote').forEach(function(el) {
+      var len = el.textContent.trim().length;
+      if (len > 150) {
+        el.style.fontSize = Math.max(16, Math.round(parseFloat(getComputedStyle(el).fontSize) * Math.max(.5, 150 / len))) + 'px';
+        el.closest('.slide').setAttribute('data-auto-fit', 'quote');
+      }
+    });
+  }
+  function checkSlideOverflow() {
+    var failures = [];
+    document.querySelectorAll('.slide').forEach(function(slide, i) {
+      var excess = Math.ceil(slide.scrollHeight - slide.clientHeight), fit = slide.getAttribute('data-auto-fit');
+      if (excess > 1 || fit) {
+        slide.setAttribute('data-slide-check', excess > 1 ? 'overflow' : 'auto-fit');
+        slide.setAttribute('data-slide-check-label', excess > 1 ? 'OVERFLOW — split or reduce (' + excess + 'px)' : 'AUTO-FIT USED — review budget (' + fit + ')');
+        failures.push('Slide ' + (i + 1) + ': ' + (excess > 1 ? 'vertical overflow ' + excess + 'px' : 'autoFit: ' + fit));
+      } else {
+        slide.removeAttribute('data-slide-check'); slide.removeAttribute('data-slide-check-label');
+      }
+    });
+    if (failures.length) console.error('Slide delivery check failed. ' + failures.join(' | ') + '. Split or reduce content; autoFit is only a safety net.');
+    else console.info('Slide delivery check passed: no vertical overflow or autoFit fallback.');
+    return failures;
+  }
+  function finishSlideRender() {
+    autoFit();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function() { requestAnimationFrame(checkSlideOverflow); });
+  }
+
+  // ===== ENGINE (copy as is) =====
+  function SlideEngine() {
+    this.deck = document.querySelector('.deck');
+    this.slides = [].slice.call(document.querySelectorAll('.slide'));
+    this.current = 0; this.total = this.slides.length;
+    this.storeKey = ['visual-explainer:slide-deck', location.pathname, document.title, this.total].join(':');
+    this.buildChrome(); this.bindEvents(); this.observe(); this.restore(); this.update();
+  }
+  SlideEngine.prototype.titleOf = function(i) {
+    var el = this.slides[i].querySelector('.slide__hero,.slide__heading,blockquote');
+    var t = el ? el.textContent.trim().replace(/\s+/g, ' ') : 'Slide ' + (i + 1);
+    return t.length > 58 ? t.slice(0, 56) + '…' : t;
+  };
+  SlideEngine.prototype.make = function(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+  SlideEngine.prototype.buildChrome = function() {
+    var self = this;
+    this.bar = document.body.appendChild(this.make('div', 'deck-progress'));
+    var dots = this.make('nav', 'deck-dots'); dots.setAttribute('aria-label', 'Slide navigation');
+    this.slides.forEach(function(_, i) {
+      var title = self.titleOf(i), d = self.make('button', 'deck-dot');
+      d.type = 'button'; d.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + title);
+      d.appendChild(self.make('span', 'deck-dot-label', title)); d.onclick = function() { self.goTo(i); };
+      dots.appendChild(d);
+    });
+    document.body.appendChild(dots); this.dots = [].slice.call(dots.children);
+    this.counter = document.body.appendChild(this.make('div', 'deck-counter')); this.counter.setAttribute('aria-live', 'polite');
+    this.hints = document.body.appendChild(this.make('div', 'deck-hints', '← → · O outline · ? help'));
+    this.hintTimer = setTimeout(function() { self.hints.classList.add('faded'); }, 4500);
+    this.overlay = this.make('div', 'deck-overlay'); this.overlay.setAttribute('aria-hidden', 'true');
+    this.panel = this.make('div', 'deck-panel'); this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.tabIndex = -1;
+    this.overlay.appendChild(this.panel); document.body.appendChild(this.overlay);
+    this.overlay.addEventListener('click', function(e) { if (e.target === self.overlay) self.closeOverlay(); });
+  };
+  SlideEngine.prototype.openOverlay = function(mode) {
+    var self = this, title = mode === 'help' ? 'Keyboard' : 'Outline';
+    this.panel.replaceChildren(this.make('div', 'deck-panel__header', title)); this.panel.setAttribute('aria-label', title);
+    if (mode === 'help') {
+      [['next', '→ / ↓ / Space'], ['previous', '← / ↑'], ['first / last', 'Home / End'], ['outline', 'O'], ['help', '?'], ['close', 'Esc']].forEach(function(r) {
+        var row = self.make('div', 'deck-help-row'); row.append(self.make('span', '', r[0]), self.make('kbd', '', r[1])); self.panel.appendChild(row);
+      });
+    } else {
+      this.slides.forEach(function(_, i) {
+        var b = self.make('button', 'deck-panel__button'); b.type = 'button';
+        if (i === self.current) b.setAttribute('aria-current', 'true');
+        b.append(self.make('span', 'deck-panel__number', String(i + 1)), self.make('span', '', self.titleOf(i)));
+        b.onclick = function() { self.goTo(i); self.closeOverlay(); }; self.panel.appendChild(b);
+      });
+    }
+    this.lastFocus = document.activeElement; this.overlay.classList.add('open'); this.overlay.setAttribute('aria-hidden', 'false'); this.panel.focus(); this.fadeHints();
+  };
+  SlideEngine.prototype.closeOverlay = function() {
+    this.overlay.classList.remove('open'); this.overlay.setAttribute('aria-hidden', 'true');
+    if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
+  };
+  SlideEngine.prototype.bindEvents = function() {
+    var self = this;
+    document.addEventListener('keydown', function(e) {
+      if (e.target.closest('.diagram-shell,.fig-scroll,.table-scroll,.code-scroll,input,textarea,select,[contenteditable]')) return;
+      var open = self.overlay.classList.contains('open');
+      if (e.key === 'Escape' && open) { e.preventDefault(); self.closeOverlay(); return; }
+      if (e.key === 'o' || e.key === 'O' || e.key === '?') { e.preventDefault(); open ? self.closeOverlay() : self.openOverlay(e.key === '?' ? 'help' : 'outline'); return; }
+      if (open) return;
+      if (['ArrowDown', 'ArrowRight', ' ', 'PageDown'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current + 1); }
+      else if (['ArrowUp', 'ArrowLeft', 'PageUp'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); self.goTo(0); }
+      else if (e.key === 'End') { e.preventDefault(); self.goTo(self.total - 1); }
+      self.fadeHints();
+    });
+    addEventListener('hashchange', function() { var i = self.fromHash(); if (i !== null && i !== self.current) self.goTo(i); });
+    var y0;
+    this.deck.addEventListener('touchstart', function(e) { y0 = e.touches[0].clientY; }, { passive: true });
+    this.deck.addEventListener('touchend', function(e) { var dy = y0 - e.changedTouches[0].clientY; if (Math.abs(dy) > 50) self.goTo(self.current + (dy > 0 ? 1 : -1)); });
+  };
+  SlideEngine.prototype.fromHash = function() { var m = /^#(?:slide-)?(\d+)$/.exec(location.hash); var i = m ? +m[1] - 1 : -1; return i >= 0 && i < this.total ? i : null; };
+  SlideEngine.prototype.restore = function() {
+    var i = this.fromHash();
+    if (i === null) { try { var j = parseInt(localStorage.getItem(this.storeKey), 10); if (j > 0 && j < this.total) i = j; } catch (e) {} }
+    if (i) { var self = this; this.current = i; setTimeout(function() { self.slides[i].scrollIntoView({ block: 'start', behavior: 'instant' }); }, 60); }
+  };
+  SlideEngine.prototype.observe = function() {
+    var self = this, obs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) { if (en.isIntersecting) { en.target.classList.add('visible'); self.current = self.slides.indexOf(en.target); self.update(); } });
+    }, { threshold: .5 });
+    this.slides.forEach(function(s) { obs.observe(s); });
+  };
+  SlideEngine.prototype.goTo = function(i) { this.slides[Math.max(0, Math.min(i, this.total - 1))].scrollIntoView({ behavior: 'smooth' }); };
+  SlideEngine.prototype.update = function() {
+    var c = this.current, pct = Math.round((c + 1) / this.total * 100);
+    this.bar.style.width = pct + '%';
+    this.dots.forEach(function(d, i) { i === c ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'); });
+    this.counter.textContent = (c + 1) + ' / ' + this.total + ' · ' + pct + '%';
+    try { history.replaceState(null, '', '#slide-' + (c + 1)); } catch (e) {}
+    try { localStorage.setItem(this.storeKey, String(c)); } catch (e) {}
+  };
+  SlideEngine.prototype.fadeHints = function() { clearTimeout(this.hintTimer); this.hints.classList.add('faded'); };
+
+  new SlideEngine();
+  finishSlideRender();
+</script>
+</body>
+</html>

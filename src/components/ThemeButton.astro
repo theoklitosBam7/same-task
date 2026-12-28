@@ -1,0 +1,58 @@
+<button aria-label="Change the theme" data-theme-button type="button">
+  <svg aria-hidden="true" height="22" viewBox="0 0 24 24" width="22">
+    <path
+      class="moon"
+      d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"
+    ></path>
+    <path
+      class="sun"
+      d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"
+    ></path>
+  </svg>
+</button>
+
+<script>
+  import { startThemeButton } from "@/scripts/theme";
+
+  startThemeButton(
+    document.querySelector<HTMLButtonElement>("[data-theme-button]")!,
+  );
+</script>
+
+<style>
+  button {
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    padding: 0;
+    border: 1.5px solid var(--rule);
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  button:hover {
+    border-color: var(--ink);
+  }
+
+  :global(html:not(.has-js)) button {
+    display: none;
+  }
+
+  path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+  }
+
+  /* The icon shows the theme that a click brings. */
+  .moon {
+    stroke: light-dark(var(--ink), transparent);
+  }
+
+  .sun {
+    stroke: light-dark(transparent, var(--ink));
+  }
+</style>

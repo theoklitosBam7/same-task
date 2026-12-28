@@ -1,0 +1,29 @@
+{
+  "code": "86e8fc",
+  "name": "GPT-6.1 Terra",
+  "modelId": "gpt-6.1-terra",
+  "harness": "Codex",
+  "harnessVersion": "0.180.0",
+  "effort": "medium",
+  "startedAt": "2026-12-28T17:03:35.701Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 80.7,
+  "requests": 6,
+  "tokens": {
+    "input": 232538,
+    "cacheRead": 186393,
+    "cacheWrite": 0,
+    "output": 3921,
+    "reasoning": 97,
+    "largestContext": 46130
+  },
+  "listCostUsd": 0.0751,
+  "basePrices": {
+    "input": 1,
+    "cacheRead": 0.05,
+    "output": 5
+  },
+  "skills": ["humanizer", "presentations", "visualize"],
+  "selfCheck": "Looked at one preview",
+  "followUps": 0
+}

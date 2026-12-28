@@ -1,0 +1,30 @@
+{
+  "code": "70c3e5",
+  "name": "Claude Sonnet 5.6",
+  "modelId": "claude-sonnet-5-6",
+  "harness": "Claude Code",
+  "harnessVersion": "2.1.358",
+  "effort": "medium",
+  "startedAt": "2026-12-28T16:27:07.015Z",
+  "prompt": "Build me a slide deck on how this repo works. Keep it to 6 slides, with diagrams and arrow-key navigation so I can present it right here. Put it under: `~/.agents/diagrams/` path. Do not look at the other files there.",
+  "durationSeconds": 105.5,
+  "requests": 13,
+  "tokens": {
+    "input": 1379839,
+    "cacheRead": 1263286,
+    "cacheWrite": 116523,
+    "output": 13901,
+    "reasoning": 2287,
+    "largestContext": 141460
+  },
+  "listCostUsd": 0.7315,
+  "basePrices": {
+    "input": 2,
+    "cacheRead": 0.1,
+    "cacheWrite": 4,
+    "output": 10
+  },
+  "skills": ["visual-explainer"],
+  "selfCheck": "Looked at all 6 slides",
+  "followUps": 0
+}

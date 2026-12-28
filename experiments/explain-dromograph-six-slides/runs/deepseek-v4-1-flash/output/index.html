@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en" data-register="blueprint">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dromograph — how the repo works</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2317130f'/%3E%3Cpath d='M8 34h12l5-14 9 28 7-20 5 6h10' fill='none' stroke='%23f0564a' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<!-- Copy ENGINE, CHROME, and DELIVERY CHECK as they are; restyle the rest. -->
+<script>document.documentElement.classList.add('js');</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --font-display: 'Instrument Serif', Georgia, serif;
+    --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --bg: #15120f; --surface: #1c1713; --surface-2: #241e18; --border: #342d27; --border-bright: #7b6e61;
+    --text: #f1e8d8; --text-dim: #aa9e8f; --accent: #f25a4a; --accent-dim: rgba(242,90,74,.14);
+    --ok: #77c796; --risk: #f25a4a; --warn: #e5a93c; --vein: #6fa8dc;
+    --grid: rgba(241,232,216,.035);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { font-family: var(--font-body); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--accent-dim); }
+  code { font-family: var(--font-mono); font-size: .82em; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+
+  /* ===== ENGINE ===== */
+  .deck { height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  .slide {
+    height: 100dvh; scroll-snap-align: start; overflow: hidden; position: relative; isolation: isolate;
+    display: flex; flex-direction: column; justify-content: center; gap: clamp(16px, 2.5vh, 28px);
+    padding: clamp(40px, 7vh, 88px) clamp(32px, 8vw, 128px);
+    transition: opacity .6s cubic-bezier(.16,1,.3,1), transform .6s cubic-bezier(.16,1,.3,1);
+  }
+  .js .slide { opacity: 0; transform: translateY(32px); }
+  .slide.visible { opacity: 1; transform: none; }
+  .js .slide .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; }
+  .slide.visible .reveal { opacity: 1; transform: none; }
+  .slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+  .slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+  .slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+
+  /* ===== DELIVERY CHECK: reduced motion doubles as the fit test ===== */
+  @media (prefers-reduced-motion: reduce) {
+    .deck { scroll-behavior: auto; }
+    .slide, .slide .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .slide[data-slide-check] { outline: 4px solid var(--risk); outline-offset: -4px; }
+    .slide[data-slide-check="auto-fit"] { outline-color: var(--accent); }
+    .slide[data-slide-check]::after {
+      content: attr(data-slide-check-label); position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 6px 10px; border-radius: 4px; color: var(--bg); background: var(--risk); font: 600 12px/1.2 var(--font-mono); pointer-events: none;
+    }
+    .slide[data-slide-check="auto-fit"]::after { background: var(--accent); }
+  }
+
+  /* ===== CHROME ===== */
+  .deck-progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); z-index: 100; transition: width .3s; pointer-events: none; }
+  .deck-dots {
+    position: fixed; right: clamp(12px, 2vw, 24px); top: 50%; transform: translateY(-50%); z-index: 100;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 6px; width: 32px;
+    max-height: min(70dvh, 560px); overflow-y: auto; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); transition: width .2s;
+  }
+  .deck-dots:hover, .deck-dots:focus-within { align-items: stretch; width: min(260px, calc(100vw - 32px)); border: 1px solid var(--border); }
+  .deck-dot {
+    display: grid; grid-template-columns: 8px minmax(0,1fr); align-items: center; gap: 0; width: 20px; min-height: 24px;
+    padding: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim);
+    font: 500 12px/1.2 var(--font-mono); text-align: left; cursor: pointer;
+  }
+  .deck-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; justify-self: center; }
+  .deck-dot-label { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; text-overflow: ellipsis; transition: max-width .2s, opacity .2s; }
+  .deck-dots:hover .deck-dot, .deck-dots:focus-within .deck-dot { gap: 10px; width: 100%; }
+  .deck-dots:hover .deck-dot-label, .deck-dots:focus-within .deck-dot-label { max-width: 200px; opacity: 1; }
+  .deck-dot:hover { color: var(--text); }
+  .deck-dot[aria-current="true"] { color: var(--accent); }
+  .deck-dot[aria-current="true"]::before { opacity: 1; transform: scale(1.4); }
+  .deck-dot:focus-visible, .deck-panel__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .deck-counter, .deck-hints { position: fixed; bottom: clamp(12px, 2vh, 24px); z-index: 100; font: 500 12px var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-counter { right: clamp(16px, 2vw, 28px); }
+  .deck-hints { left: 50%; transform: translateX(-50%); transition: opacity .5s; white-space: nowrap; }
+  .deck-hints.faded { opacity: 0; pointer-events: none; }
+  .deck-overlay { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; padding: 24px; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); }
+  .deck-overlay.open { display: grid; }
+  .deck-panel { width: min(560px, 86vw); max-height: 80dvh; overflow: auto; padding: 16px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-family: var(--font-mono); box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  .deck-panel:focus { outline: none; }
+  .deck-panel__header { margin: 2px 10px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+  .deck-panel__button { display: flex; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: 14px/1.3 var(--font-body); text-align: left; cursor: pointer; }
+  .deck-panel__button:hover, .deck-panel__button[aria-current="true"] { background: var(--accent-dim); color: var(--text); }
+  .deck-panel__number { min-width: 22px; font: 500 12px/1.6 var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-help-row { display: flex; justify-content: space-between; gap: 24px; padding: 7px 10px; font-size: 13px; }
+  .deck-help-row kbd { padding: 2px 8px; border: 1px solid var(--border-bright); border-radius: 4px; font: inherit; }
+
+  /* ===== SKIN: Dromograph blueprint ===== */
+  .deck { scrollbar-width: none; }
+  .deck::-webkit-scrollbar { display: none; }
+  .slide {
+    justify-content: flex-start;
+    gap: clamp(10px, 1.6vh, 18px);
+    padding: clamp(44px, 6.8vh, 66px) clamp(28px, 5vw, 72px) clamp(46px, 6.8vh, 62px);
+    background-color: var(--bg);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: -1px -1px;
+  }
+  .slide__head { display: flex; flex-direction: column; gap: clamp(5px, .9vh, 10px); flex: none; }
+  .slide__label, .mini-label {
+    font: 600 clamp(10.5px, .9vw, 12.5px)/1.2 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent);
+    display: flex; align-items: center; gap: 9px;
+  }
+  .slide__label::before { content: ''; width: 22px; height: 1px; background: var(--accent); flex: none; }
+  .slide__heading { font: 400 clamp(28px, 3.55vw, 50px)/1.06 var(--font-display); letter-spacing: -.015em; text-wrap: balance; max-width: 31ch; }
+  .slide__body { font-size: clamp(16.5px, 1.45vw, 20px); line-height: 1.4; color: var(--text-dim); max-width: 68ch; text-wrap: pretty; }
+  .slide__body strong { color: var(--text); font-weight: 600; }
+  .slide__stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+  figure { min-width: 0; }
+  .frame { border: 1px solid var(--border); border-radius: 7px; background: color-mix(in srgb, var(--surface) 82%, transparent); overflow: hidden; position: relative; }
+  .frame--diagram { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 12px 4px; }
+  svg.stage { width: 100%; height: 100%; display: block; overflow: visible; }
+  figcaption { font: 500 clamp(12px, 1.02vw, 14.5px)/1.4 var(--font-mono); color: var(--text-dim); max-width: 110ch; text-wrap: pretty; }
+  figcaption code { background: transparent; border: 0; padding: 0; color: var(--text); font-size: .96em; }
+
+  /* SVG drawing language */
+  svg text { font-family: var(--font-body); }
+  .bnd { fill: rgba(28,23,19,.42); stroke: var(--border-bright); stroke-width: 1.5; stroke-dasharray: 6 6; }
+  .box { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.75; }
+  .box--key { fill: var(--surface-2); stroke: var(--accent); stroke-width: 2.25; }
+  .box--trace { fill: rgba(242,90,74,.08); stroke: var(--accent); stroke-width: 2.25; }
+  .edge { fill: none; stroke: var(--border-bright); stroke-width: 2.5; }
+  .edge--accent { stroke: var(--accent); stroke-width: 3; }
+  .edge--warn { stroke: var(--warn); stroke-width: 2.5; }
+  .ar-head { fill: var(--border-bright); }
+  .ar-head--accent { fill: var(--accent); }
+  .ar-head--warn { fill: var(--warn); }
+  .s-title { font: 600 23px var(--font-body); fill: var(--text); }
+  .s-title-sm { font: 600 20px var(--font-body); fill: var(--text); }
+  .s-sub { font: 500 15.5px var(--font-body); fill: var(--text-dim); }
+  .s-mono { font: 600 14px var(--font-mono); fill: var(--text-dim); letter-spacing: .01em; }
+  .s-tag { font: 600 12.5px var(--font-mono); fill: var(--text-dim); letter-spacing: .1em; }
+  .s-edge { font: 500 16px var(--font-mono); fill: var(--text-dim); }
+  .s-accent { fill: var(--accent); }
+  .s-warn { fill: var(--warn); }
+  .s-bone { fill: var(--text); }
+  .c { text-anchor: middle; }
+  .e { text-anchor: end; }
+
+  /* Slide 1: title */
+  .slide--title { justify-content: center; gap: clamp(14px, 2vh, 22px); }
+  .title-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(360px, .96fr); gap: clamp(24px, 4vw, 60px); align-items: center; flex: 1; min-height: 0; }
+  .title-copy { display: flex; flex-direction: column; gap: clamp(12px, 2vh, 22px); align-items: flex-start; min-width: 0; }
+  .slide__hero { font: 400 clamp(70px, 9vw, 130px)/.86 var(--font-display); letter-spacing: -.04em; color: var(--text); white-space: nowrap; }
+  .title__lead { font-size: clamp(18px, 1.8vw, 25px); line-height: 1.38; color: var(--text-dim); max-width: 36ch; text-wrap: pretty; }
+  .title__lead strong { color: var(--text); font-weight: 600; }
+  .title__facts { display: flex; flex-wrap: wrap; gap: clamp(14px, 2.2vw, 28px); padding-top: clamp(9px, 1.4vh, 15px); border-top: 1px solid var(--border); width: 100%; }
+  .title__fact { display: flex; flex-direction: column; gap: 3px; min-width: 96px; }
+  .title__fact b { font: 400 clamp(25px, 2.7vw, 36px)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .title__fact span { font: 500 clamp(10.5px, .9vw, 12.5px)/1.35 var(--font-mono); color: var(--text-dim); }
+  .title-figure { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .title-figure .frame { height: clamp(250px, 43dvh, 388px); padding: 8px 10px 4px; display: flex; align-items: center; justify-content: center; }
+  .s-meta { font: 600 18px var(--font-mono); fill: var(--text); }
+  .s-lane { font: 600 18px var(--font-body); fill: var(--text-dim); }
+  .s-tick { font: 600 12px var(--font-mono); fill: var(--text-dim); }
+  .gridline { stroke: #2b2420; stroke-width: 1; }
+  .bar-bone { fill: var(--text); }
+  .bar-muted { fill: #4c5a64; }
+  .bar-fail { fill: url(#failHatch); stroke: var(--accent); stroke-width: 1.25; }
+  .bar-label { font: 700 14px var(--font-body); fill: #17130f; }
+  .bar-label--light { font: 600 12.5px var(--font-body); fill: var(--text); }
+  .bar-label--fail { font: 700 14px var(--font-body); fill: var(--text); paint-order: stroke; stroke: #1c1210; stroke-width: 3px; stroke-linejoin: round; }
+
+  /* Slide 3: clock notes */
+  .slide--clock .slide__stage { justify-content: center; }
+  .slide--clock figure.slide__stage { flex: 0 0 auto; }
+  .slide--clock .frame--diagram { flex: 0 0 auto; height: clamp(238px, 32dvh, 300px); }
+  .note-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2vw, 28px); padding-top: clamp(9px, 1.3vh, 13px); border-top: 1px solid var(--border); flex: none; }
+  .note__label { font: 600 11.5px/1.2 var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .note h3 { margin-top: 4px; font: 600 clamp(15px, 1.25vw, 18px)/1.25 var(--font-body); color: var(--text); }
+  .note p { margin-top: 4px; font-size: clamp(13.5px, 1.16vw, 16px); line-height: 1.45; color: var(--text-dim); text-wrap: pretty; }
+  .note code { font-size: .9em; padding: 0 4px; }
+
+  /* Slide 4: tries */
+  .tries-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: clamp(22px, 3.2vw, 46px); align-items: stretch; }
+  .waffle-panel { display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 1.5vh, 15px); min-height: 0; }
+  .waffle-top { display: flex; align-items: center; gap: clamp(14px, 2vw, 26px); }
+  .waffle-stat { min-width: 0; }
+  .big-number { font: 400 clamp(56px, 6.5vw, 96px)/.82 var(--font-display); letter-spacing: -.04em; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .big-number span { font-size: .44em; margin-left: 2px; letter-spacing: 0; }
+  .waffle-title { margin-top: 7px; font: 500 clamp(15px, 1.3vw, 18px)/1.3 var(--font-body); color: var(--text); }
+  .waffle-title small { display: block; margin-top: 4px; font: 500 clamp(10.5px, .9vw, 12px)/1.45 var(--font-mono); color: var(--text-dim); }
+  .waffle { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(3px, .35vw, 5px); width: clamp(150px, 14.5vw, 218px); flex: none; }
+  .waffle i { display: block; aspect-ratio: 1; border-radius: 2px; border: 1px solid var(--border); background: rgba(52,45,39,.35); }
+  .waffle i.on { background: var(--text); border-color: var(--text); }
+  .waffle i.half { background: linear-gradient(90deg, var(--text) 50%, rgba(52,45,39,.35) 50%); border-color: var(--text); }
+  .insight-panel { display: flex; flex-direction: column; gap: clamp(8px, 1.3vh, 13px); min-height: 0; justify-content: center; }
+  .insight-row { padding: clamp(8px, 1.25vh, 12px) 0; border-top: 1px solid var(--border); }
+  .insight-main { margin-top: 4px; font: 500 clamp(16px, 1.45vw, 21px)/1.3 var(--font-body); color: var(--text); text-wrap: pretty; }
+  .insight-main b { font-weight: 700; color: var(--accent); }
+  .insight-main .why { color: var(--text-dim); font-weight: 500; }
+  .insight-sub { margin-top: 3px; font-size: clamp(13px, 1.08vw, 15px); line-height: 1.4; color: var(--text-dim); text-wrap: pretty; }
+  .atlas-fig { display: flex; flex-direction: column; gap: 7px; padding-top: clamp(8px, 1.3vh, 12px); border-top: 1px solid var(--border); }
+  .atlas-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 14px; flex-wrap: wrap; }
+  .atlas-note { font: 500 clamp(10.5px, .88vw, 12px) var(--font-mono); color: var(--text-dim); }
+  .bar-row { display: grid; grid-template-columns: 124px minmax(0, 1fr) 52px; align-items: center; gap: 9px; }
+  .bar-row-label { font: 500 clamp(11px, .95vw, 13px) var(--font-mono); color: var(--text-dim); white-space: nowrap; }
+  .bar-track { height: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: var(--border-bright); }
+  .bar-fill.best { background: var(--accent); }
+  .bar-val { font: 600 clamp(12px, 1.02vw, 14px) var(--font-mono); text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  .atlas-fig figcaption { font-size: clamp(11px, .9vw, 12.5px); }
+
+  /* Slide 5: changes */
+  .change-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: clamp(20px, 3vw, 40px); align-items: stretch; }
+  .change-figure { display: flex; flex-direction: column; justify-content: center; gap: 7px; min-height: 0; }
+  .change-figure .frame { flex: 0 0 auto; height: clamp(250px, 33dvh, 320px); display: flex; align-items: center; justify-content: center; padding: 6px 10px 2px; }
+  .slot { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.75; }
+  .slot--fail { fill: url(#failHatch5); stroke: var(--accent); stroke-width: 2; }
+  .slot--new { fill: var(--surface-2); stroke: var(--ok); stroke-width: 2.5; }
+  .slot-focus { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 4 6; }
+  .slot-plate { fill: #211411; opacity: .9; }
+  .slot-num { font: 600 11.5px var(--font-mono); fill: var(--text-dim); letter-spacing: .08em; }
+  .slot-main { font: 600 15px var(--font-body); fill: var(--text); }
+  .slot-main--new { fill: var(--ok); }
+  .slot-sub { font: 500 11.5px var(--font-mono); fill: var(--text-dim); }
+  .slot-row { font: 600 13px var(--font-mono); fill: var(--text-dim); letter-spacing: .08em; text-transform: uppercase; }
+  .compare-panel { display: flex; flex-direction: column; justify-content: center; gap: clamp(9px, 1.5vh, 15px); min-height: 0; }
+  .compare-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding-bottom: 3px; }
+  .compare-head code { background: transparent; border: 0; padding: 0; color: var(--text); font-size: clamp(13px, 1.1vw, 15px); }
+  .metric { display: flex; flex-direction: column; gap: 6px; padding: clamp(7px, 1.15vh, 11px) 0; border-top: 1px solid var(--border); }
+  .metric-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+  .metric-name { font: 500 clamp(14px, 1.2vw, 17px) var(--font-body); color: var(--text-dim); }
+  .pair { font: 600 clamp(14px, 1.22vw, 17px) var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pair .was { color: var(--text-dim); font-weight: 500; }
+  .pair .to { color: var(--text-dim); margin: 0 6px; }
+  .pair .now { color: var(--accent); }
+  .metric-bars { display: flex; flex-direction: column; gap: 4px; }
+  .metric-bars span { display: block; height: 7px; border-radius: 2px; }
+  .b-was { background: var(--border-bright); }
+  .b-now { background: var(--accent); }
+  .compare-panel figcaption { padding-top: 2px; }
+  .search-strip { flex: none; display: grid; grid-template-columns: minmax(0, 1.1fr) auto minmax(0, .9fr); gap: clamp(12px, 1.8vw, 22px); align-items: center; padding: clamp(9px, 1.3vh, 13px) clamp(12px, 1.4vw, 18px); background: var(--surface); border: 1px solid var(--border); border-radius: 7px; }
+  .search-lead { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chips code { padding: 2px 6px; font-size: clamp(10.5px, .9vw, 12px); white-space: nowrap; }
+  .search-lead p { font: 500 clamp(10.5px, .9vw, 12px)/1.4 var(--font-mono); color: var(--text-dim); }
+  .search-arrow { font: 400 26px/1 var(--font-display); color: var(--accent); }
+  .search-out { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .search-out div { display: flex; flex-direction: column; gap: 3px; }
+  .search-out .mini-label { color: var(--text); }
+  .search-out small { font: 500 clamp(10px, .86vw, 11.5px)/1.35 var(--font-mono); color: var(--text-dim); }
+
+  /* Slide 6: codebase */
+  .repo-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); gap: clamp(20px, 2.8vw, 36px); align-items: stretch; }
+  .repo-figure { display: flex; flex-direction: column; gap: 8px; min-height: 0; justify-content: center; }
+  .repo-map { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .map-band { border: 1px dashed var(--border-bright); border-radius: 6px; padding: 7px 10px 9px; background: rgba(28,23,19,.48); display: flex; flex-direction: column; gap: 6px; }
+  .map-tag { font: 600 10.5px/1 var(--font-mono); letter-spacing: .12em; color: var(--text-dim); }
+  .map-tag--accent { color: var(--accent); }
+  .mod-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .mod-row--entry { grid-template-columns: 1.05fr 1.05fr 1.1fr; }
+  .core-row { display: grid; grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr) 15px minmax(0, 1fr); gap: 5px; align-items: stretch; }
+  .mod { min-width: 0; padding: 7px 8px 6px; background: var(--surface); border: 1px solid var(--border-bright); border-radius: 5px; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+  .mod b { font: 600 clamp(12.5px, 1.08vw, 14.5px)/1.15 var(--font-mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mod small { font: 500 clamp(10px, .83vw, 11.5px)/1.25 var(--font-body); color: var(--text-dim); }
+  .mod--core { border-color: var(--border-bright); background: var(--surface-2); }
+  .mod--wrap b { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+  .flow-arrow { align-self: center; text-align: center; font: 500 16px/1 var(--font-mono); color: var(--accent); }
+  .flow-turn { display: grid; grid-template-columns: minmax(0, 1fr) 15px minmax(0, 1fr) 15px minmax(0, 1fr); gap: 5px; font: 500 13px/1 var(--font-mono); color: var(--accent); margin: -2px 0; }
+  .flow-turn span { grid-column: 5; text-align: center; }
+  .map-foot { font: 500 clamp(10px, .82vw, 11.5px)/1.35 var(--font-body); color: var(--text-dim); }
+  .map-foot code { font-size: .92em; padding: 0 3px; }
+  .mod--net { border-color: var(--warn); }
+  .mod--net b { color: var(--warn); }
+  .guardrails { display: flex; flex-direction: column; gap: clamp(7px, 1.1vh, 11px); justify-content: center; min-height: 0; }
+  .rule-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: clamp(6px, .95vh, 9px); }
+  .rule-list li { padding: 0 0 0 12px; border-left: 1px solid var(--border-bright); font-size: clamp(13px, 1.1vw, 15.5px); line-height: 1.38; color: var(--text-dim); text-wrap: pretty; }
+  .rule-list b { color: var(--text); font-weight: 600; }
+  .rule-list code { font-size: .88em; padding: 0 4px; }
+  .verify { display: flex; flex-direction: column; gap: 5px; }
+  .verify pre { margin: 0; padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; }
+  .verify code { display: block; padding: 0; background: transparent; border: 0; color: var(--text); font: 500 clamp(11px, .95vw, 13px)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .repo-meta { font: 500 clamp(10px, .84vw, 11.5px)/1.3 var(--font-mono); color: var(--text-dim); }
+
+  @media (max-height: 700px) {
+    .slide { padding-top: clamp(34px, 5.4vh, 44px); padding-bottom: clamp(38px, 5.8vh, 46px); gap: 9px; }
+    .slide__heading { font-size: clamp(27px, 3.15vw, 42px); }
+    .frame--diagram { padding: 6px 10px 2px; }
+    .note p { line-height: 1.38; }
+    .title-figure .frame { height: clamp(228px, 41dvh, 300px); }
+  }
+  @media (max-height: 600px) {
+    .slide { padding-top: 30px; padding-bottom: 36px; gap: 7px; }
+    .slide__label, .mini-label { font-size: 10px; }
+    .slide__heading { font-size: clamp(26px, 2.9vw, 36px); }
+    figcaption { font-size: 11.5px; line-height: 1.3; }
+    .note h3 { font-size: 14px; }
+    .note p { font-size: 12.5px; }
+    .insight-row { padding: 6px 0; }
+    .insight-main { font-size: 15px; }
+    .insight-sub { font-size: 12px; }
+    .metric { padding: 6px 0; }
+    .search-strip { padding: 7px 10px; }
+    .rule-list li { font-size: 12.5px; }
+    .rule-list { gap: 5px; }
+    .verify pre { padding: 6px 8px; }
+    .deck-dots { display: none; }
+  }
+  @media (max-width: 900px) {
+    .title-grid, .tries-grid, .change-grid, .repo-grid { grid-template-columns: 1fr; }
+    .title-figure, .change-figure { display: none; }
+    .note-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <section class="slide slide--title">
+    <div class="title-grid">
+      <div class="title-copy">
+        <p class="slide__label reveal">Repo walkthrough · Blood 0.0.25 · v0.1.1</p>
+        <h1 class="slide__hero reveal">Dromograph</h1>
+        <p class="title__lead reveal">A workflow simulator that shows <strong>what fails first</strong>, what decides the finish time, and what a change would do. It never runs your jobs.</p>
+        <div class="title__facts reveal">
+          <div class="title__fact"><b>1,000</b><span>seeded tries per pool size</span></div>
+          <div class="title__fact"><b>128</b><span>tasks max per flow</span></div>
+          <div class="title__fact"><b>19 + 5</b><span>source + test Blood files</span></div>
+        </div>
+      </div>
+      <figure class="title-figure reveal">
+        <div class="frame">
+          <svg class="stage" viewBox="0 0 520 350" role="img" aria-label="Timeline of demo.json try 41: fetch runs from tick 0 to 2, lint from 2 to 5, test fails from 2 to 6 and passes from 6 to 10 after a retry, then ship runs from 10 to 11.">
+            <defs>
+              <pattern id="failHatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="9" height="9" fill="#2a1613"/>
+                <rect width="3" height="9" fill="#f25a4a"/>
+              </pattern>
+            </defs>
+            <text class="s-mono" x="20" y="36">demo.json · try 41</text>
+            <text class="s-mono e" x="500" y="36">11 ticks</text>
+            <path class="gridline" d="M118 72V292 M185 72V292 M252 72V292 M319 72V292 M386 72V292 M453 72V292 M486 72V292"/>
+            <text class="s-tick c" x="118" y="62">0</text>
+            <text class="s-tick c" x="185" y="62">2</text>
+            <text class="s-tick c" x="252" y="62">4</text>
+            <text class="s-tick c" x="319" y="62">6</text>
+            <text class="s-tick c" x="386" y="62">8</text>
+            <text class="s-tick c" x="453" y="62">10</text>
+            <text class="s-tick e" x="500" y="62">11</text>
+            <text class="s-lane" x="20" y="106">fetch</text>
+            <text class="s-lane" x="20" y="158">lint</text>
+            <text class="s-lane" x="20" y="210">test</text>
+            <text class="s-lane" x="20" y="262">ship</text>
+            <rect class="bar-bone" x="118" y="86" width="67" height="26" rx="4"/>
+            <rect class="bar-muted" x="185" y="148" width="117" height="12" rx="3"/>
+            <rect class="bar-fail" x="185" y="190" width="134" height="26" rx="4"/>
+            <rect class="bar-bone" x="319" y="190" width="134" height="26" rx="4"/>
+            <rect class="bar-bone" x="453" y="242" width="33" height="26" rx="4"/>
+            <text class="bar-label c" x="151" y="104">fetch #1</text>
+            <rect x="196" y="195" width="112" height="17" rx="3" fill="#211411"/>
+            <text class="bar-label--fail c" x="252" y="208">test #1 · fail</text>
+            <text class="bar-label c" x="386" y="208">test #2 · pass</text>
+            <text class="bar-label c" x="469" y="260">ship</text>
+            <text class="s-tag c s-accent" x="319" y="181">RETRY</text>
+            <text class="s-mono c" x="252" y="318">fetch → test #1 → test #2 → ship</text>
+          </svg>
+        </div>
+        <figcaption><code>examples/demo.json</code>, try 41: a failure and retry on a virtual clock. Heavy bars decide the finish time; the hatched bar failed.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="slide slide--pipeline">
+    <div class="slide__head">
+      <p class="slide__label reveal">01 · The pipeline</p>
+      <h2 class="slide__heading reveal">A flow file goes in. A trace and clear answers come out.</h2>
+      <p class="slide__body reveal">The simulation is offline, deterministic, and never runs a workflow job.</p>
+    </div>
+    <div class="slide__stage reveal">
+      <figure class="slide__stage">
+        <div class="frame frame--diagram">
+          <svg class="stage" viewBox="0 0 1160 342" role="img" aria-label="Pipeline: GitHub Actions runs are read by gh through github.blood into a flow file. The offline engine simulates the flow into a trace. Analysis reads the trace and reports answers for explain, tries, what-if, improve, viewers and MCP.">
+            <defs>
+              <marker id="arw2" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L15 8L1 15Z" class="ar-head"/></marker>
+              <marker id="arw2warn" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L15 8L1 15Z" class="ar-head ar-head--warn"/></marker>
+            </defs>
+
+            <rect class="bnd" x="8" y="8" width="314" height="326" rx="6"/>
+            <text class="s-tag" x="22" y="29">INPUT</text>
+            <text class="s-tag e s-warn" x="308" y="29">NETWORK ONLY</text>
+            <rect class="box" x="40" y="44" width="250" height="58" rx="6"/>
+            <text class="s-title-sm c" x="165" y="79">GitHub Actions runs</text>
+            <path class="edge edge--warn" d="M165 102V144" marker-end="url(#arw2warn)"/>
+            <text class="s-edge s-warn" x="177" y="128">gh reads</text>
+            <rect class="box box--key" x="40" y="150" width="250" height="108" rx="6"/>
+            <text class="s-title c" x="165" y="181">Flow file · JSON</text>
+            <text class="s-sub c" x="165" y="205">tasks · deps · ticks · budget</text>
+            <text class="s-sub c" x="165" y="227">history: recorded attempts</text>
+            <text class="s-tag c s-accent" x="165" y="247">MODEL.VALIDATE</text>
+            <text class="s-mono c" x="165" y="294">or: example · hand-written JSON</text>
+            <text class="s-tag c" x="165" y="318">MAX 128 TASKS</text>
+
+            <rect class="bnd" x="346" y="8" width="352" height="326" rx="6"/>
+            <text class="s-tag" x="360" y="29">OFFLINE CORE</text>
+            <rect class="box" x="364" y="50" width="316" height="88" rx="6"/>
+            <text class="s-title c" x="522" y="88">engine.simulate</text>
+            <text class="s-sub c" x="522" y="113">scheduler · failure draw · retries</text>
+            <path class="edge" d="M522 138V186" marker-end="url(#arw2)"/>
+            <text class="s-edge e" x="518" y="166">records events</text>
+            <rect class="box box--trace" x="364" y="192" width="316" height="92" rx="6"/>
+            <text class="s-title c" x="522" y="233">trace</text>
+            <text class="s-sub c" x="522" y="257">flow + ordered events</text>
+            <text class="s-tag c s-accent" x="522" y="318">NO SHELL · NO JOB RUNNER · VIRTUAL CLOCK</text>
+
+            <rect class="bnd" x="722" y="8" width="430" height="326" rx="6"/>
+            <text class="s-tag" x="736" y="29">ANALYZE &amp; REPORT</text>
+            <rect class="box" x="740" y="48" width="394" height="102" rx="6"/>
+            <text class="s-title c" x="937" y="82">analysis</text>
+            <text class="s-sub c" x="937" y="107">insight.study · tries.survey / atlas</text>
+            <text class="s-sub c" x="937" y="128">change.Search (what-if · improve)</text>
+            <path class="edge" d="M937 150V196" marker-end="url(#arw2)"/>
+            <text class="s-edge" x="949" y="178">reports</text>
+            <rect class="box box--key" x="740" y="202" width="394" height="102" rx="6"/>
+            <text class="s-title c" x="937" y="236">answers</text>
+            <text class="s-sub c" x="937" y="261">explain · tries · what-if · improve</text>
+            <text class="s-sub c" x="937" y="282">gui/tui · MCP · markdown · diagram</text>
+            <text class="s-tag c" x="937" y="320">STDOUT · FILES · WINDOW · JSON-RPC</text>
+
+            <path class="edge" d="M290 202H330V94H364" marker-end="url(#arw2)"/>
+            <text class="s-edge" x="330" y="184">enters</text>
+            <path class="edge" d="M680 238H708V99H740" marker-end="url(#arw2)"/>
+            <text class="s-edge e" x="700" y="174">feeds</text>
+          </svg>
+        </div>
+        <figcaption>Import is the only network step. After that, one flow file becomes a trace, and the trace feeds every answer.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="slide slide--clock">
+    <div class="slide__head">
+      <p class="slide__label reveal">02 · One try</p>
+      <h2 class="slide__heading reveal">The scheduler jumps from event to event on a virtual clock.</h2>
+    </div>
+    <div class="slide__stage reveal">
+      <figure class="slide__stage">
+        <div class="frame frame--diagram">
+          <svg class="stage" viewBox="0 0 1160 244" role="img" aria-label="Timeline of demo.json try 41 on ticks 0 to 11. Fetch passes from 0 to 2. Lint passes from 2 to 5. Test fails from 2 to 6, retries, and passes from 6 to 10. Ship passes from 10 to 11. Fetch, both test attempts and ship form the deciding chain.">
+            <defs>
+              <pattern id="failHatch3" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="9" height="9" fill="#2a1613"/>
+                <rect width="3" height="9" fill="#f25a4a"/>
+              </pattern>
+            </defs>
+            <text class="s-tag" x="22" y="23">TICKS</text>
+            <text class="s-tick c" x="176" y="23">0</text>
+            <text class="s-tick c" x="340" y="23">2</text>
+            <text class="s-tick c" x="504" y="23">4</text>
+            <text class="s-tick c" x="668" y="23">6</text>
+            <text class="s-tick c" x="832" y="23">8</text>
+            <text class="s-tick c" x="996" y="23">10</text>
+            <text class="s-tick c" x="1078" y="23">11</text>
+            <path class="gridline" d="M176 34V228 M258 34V228 M340 34V228 M422 34V228 M504 34V228 M586 34V228 M668 34V228 M750 34V228 M832 34V228 M914 34V228 M996 34V228 M1078 34V228"/>
+            <text class="s-lane" x="22" y="68">fetch</text>
+            <text class="s-lane" x="22" y="116">lint</text>
+            <text class="s-lane" x="22" y="164">test</text>
+            <text class="s-lane" x="22" y="212">ship</text>
+
+            <rect class="bar-bone" x="176" y="48" width="164" height="28" rx="4"/>
+            <text class="bar-label c" x="258" y="67">fetch #1 · pass</text>
+
+            <rect class="bar-muted" x="340" y="102" width="246" height="16" rx="3"/>
+            <text class="bar-label--light c" x="463" y="115">lint #1 · pass</text>
+
+            <rect class="bar-fail" x="340" y="144" width="328" height="28" rx="4"/>
+            <rect x="432" y="150" width="144" height="17" rx="3" fill="#211411"/>
+            <text class="bar-label--fail c" x="504" y="163">test #1 · failure</text>
+            <rect class="bar-bone" x="668" y="144" width="328" height="28" rx="4"/>
+            <text class="bar-label c" x="832" y="163">test #2 · pass</text>
+            <text class="s-tag c s-accent" x="668" y="136">RETRY</text>
+
+            <rect class="bar-bone" x="996" y="192" width="82" height="28" rx="4"/>
+            <text class="bar-label c" x="1037" y="211">ship #1</text>
+          </svg>
+        </div>
+        <figcaption><code>examples/demo.json</code>, try 41: fetch unlocks test and lint; test fails, retries at once, then ship waits for test #2.</figcaption>
+      </figure>
+      <div class="note-grid">
+        <article class="note">
+          <p class="note__label">Clock</p>
+          <h3>Next event, not next millisecond.</h3>
+          <p>Jump to the earliest finish, timeout, or cancel. Settle ties in file order.</p>
+        </article>
+        <article class="note">
+          <p class="note__label">Draw</p>
+          <h3>Seed + job ID + attempt.</h3>
+          <p><code>xxh64("test#1", 41) % 100</code> fails below <code>fail_pct</code>. A recorded history picks one entry with the same hash.</p>
+        </article>
+        <article class="note">
+          <p class="note__label">Trace</p>
+          <h3>Events, not a screenshot.</h3>
+          <p>Each event records tick, task, attempt, state, active workers, units, and spent cost.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide slide--tries">
+    <div class="slide__head">
+      <p class="slide__label reveal">03 · The 1,000-try layer</p>
+      <h2 class="slide__heading reveal">Same seeds, two views: what fails, and what decides the clock.</h2>
+    </div>
+    <div class="tries-grid reveal">
+      <figure class="waffle-panel">
+        <div class="waffle-top">
+          <div class="waffle-stat">
+            <div class="big-number">42.5<span>%</span></div>
+            <p class="waffle-title">of 1,000 seeded tries pass<small>1 square = 10 tries<br>seeds 0–999, reused everywhere</small></p>
+          </div>
+          <div class="waffle" role="img" aria-label="Waffle chart: 42 full passing squares, 57 dark failing squares, and 1 split square show 425 passing and 575 failing tries.">
+            <i class="off"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i>
+            <i class="off"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+            <i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i>
+            <i class="off"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="off"></i>
+            <i class="on"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i><i class="on"></i>
+            <i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i>
+            <i class="on"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i>
+            <i class="on"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="off"></i><i class="off"></i>
+            <i class="off"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="on"></i><i class="off"></i>
+            <i class="off"></i><i class="off"></i><i class="on"></i><i class="off"></i><i class="on"></i><i class="half"></i><i class="on"></i><i class="off"></i><i class="off"></i><i class="off"></i>
+          </div>
+        </div>
+        <figcaption>Built-in example: 425 of 1,000 tries pass. The pass rate is an estimate, usually within about 3 points for this simulated model.</figcaption>
+      </figure>
+      <div class="insight-panel">
+        <div class="insight-row">
+          <p class="mini-label">Fix first</p>
+          <p class="insight-main"><code>build</code> fails in <b>62%</b> of failing tries <span class="why">(no runner)</span></p>
+          <p class="insight-sub"><code>survey</code> counts a failure for good, then names the job that fails most tries.</p>
+        </div>
+        <div class="insight-row">
+          <p class="mini-label">Then</p>
+          <p class="insight-main"><code>build</code> takes <b>3 min 50 s</b> of the average 8 min</p>
+          <p class="insight-sub">The deciding chain covers every tick to the finish; runner waits and retries belong to it.</p>
+        </div>
+        <figure class="atlas-fig">
+          <div class="atlas-head">
+            <span class="mini-label">Pool atlas</span>
+            <span class="atlas-note">examples/release.json · 40 pool sizes</span>
+          </div>
+          <div class="bar-row"><span class="bar-row-label">now · 3 w / 6 u</span><div class="bar-track"><span class="bar-fill" style="width:49.2%"></span></div><span class="bar-val">49.2%</span></div>
+          <div class="bar-row"><span class="bar-row-label">best · 5 w / 12 u</span><div class="bar-track"><span class="bar-fill best" style="width:82.6%"></span></div><span class="bar-val">82.6%</span></div>
+          <figcaption>Same seeds for every pool; up to 8 sampled values per axis, plus the current pool.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide slide--change">
+    <div class="slide__head">
+      <p class="slide__label reveal">04 · Changes</p>
+      <h2 class="slide__heading reveal">Test a change against every try, without changing the draws.</h2>
+    </div>
+    <div class="change-grid reveal">
+      <figure class="change-figure">
+        <div class="frame">
+          <svg class="stage" viewBox="0 0 560 264" role="img" aria-label="Schematic of a recorded history with five attempt slots. Before: pass, no runner, pass, pass, fails. After runner=at-once: pass, pass, pass, pass, fails. Slot 2 keeps the same seed draw and is replaced in place.">
+            <defs>
+              <pattern id="failHatch5" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="9" height="9" fill="#2a1613"/>
+                <rect width="3" height="9" fill="#f25a4a"/>
+              </pattern>
+              <marker id="arw5" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L15 8L1 15Z" class="ar-head ar-head--accent"/></marker>
+            </defs>
+            <text class="s-tag" x="10" y="26">RECORDED HISTORY · SCHEMATIC</text>
+            <text class="s-tag e" x="550" y="26">LENGTH STAYS 5</text>
+
+            <rect class="slot-focus" x="163" y="39" width="100" height="216" rx="9"/>
+
+            <text class="slot-row" x="10" y="95">before</text>
+            <text class="slot-row" x="10" y="211">after</text>
+
+            <rect class="slot" x="74" y="48" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="84" y="68">01</text>
+            <text class="slot-main c" x="117" y="96">pass</text>
+            <text class="slot-sub c" x="117" y="115">attempt</text>
+
+            <rect class="slot--fail" x="170" y="48" width="86" height="82" rx="6"/>
+            <rect class="slot-plate" x="175" y="82" width="76" height="38" rx="4"/>
+            <text class="slot-num" x="180" y="68">02</text>
+            <text class="slot-main c" x="213" y="96">no runner</text>
+            <text class="slot-sub c" x="213" y="115">failure</text>
+
+            <rect class="slot" x="266" y="48" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="276" y="68">03</text>
+            <text class="slot-main c" x="309" y="96">pass</text>
+            <text class="slot-sub c" x="309" y="115">attempt</text>
+
+            <rect class="slot" x="362" y="48" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="372" y="68">04</text>
+            <text class="slot-main c" x="405" y="96">pass</text>
+            <text class="slot-sub c" x="405" y="115">attempt</text>
+
+            <rect class="slot--fail" x="458" y="48" width="86" height="82" rx="6"/>
+            <rect class="slot-plate" x="463" y="82" width="76" height="38" rx="4"/>
+            <text class="slot-num" x="468" y="68">05</text>
+            <text class="slot-main c" x="501" y="96">fails</text>
+            <text class="slot-sub c" x="501" y="115">failure</text>
+
+            <path class="edge edge--accent" d="M213 130V164" marker-end="url(#arw5)"/>
+            <text class="s-edge s-accent" x="224" y="154">same draw, same index</text>
+
+            <rect class="slot" x="74" y="164" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="84" y="184">01</text>
+            <text class="slot-main c" x="117" y="212">pass</text>
+            <text class="slot-sub c" x="117" y="231">attempt</text>
+
+            <rect class="slot slot--new" x="170" y="164" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="180" y="184">02</text>
+            <text class="slot-main slot-main--new c" x="213" y="212">pass</text>
+            <text class="slot-sub c" x="213" y="231">replaced</text>
+
+            <rect class="slot" x="266" y="164" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="276" y="184">03</text>
+            <text class="slot-main c" x="309" y="212">pass</text>
+            <text class="slot-sub c" x="309" y="231">attempt</text>
+
+            <rect class="slot" x="362" y="164" width="86" height="82" rx="6"/>
+            <text class="slot-num" x="372" y="184">04</text>
+            <text class="slot-main c" x="405" y="212">pass</text>
+            <text class="slot-sub c" x="405" y="231">attempt</text>
+
+            <rect class="slot--fail" x="458" y="164" width="86" height="82" rx="6"/>
+            <rect class="slot-plate" x="463" y="198" width="76" height="38" rx="4"/>
+            <text class="slot-num" x="468" y="184">05</text>
+            <text class="slot-main c" x="501" y="212">fails</text>
+            <text class="slot-sub c" x="501" y="231">failure</text>
+          </svg>
+        </div>
+        <figcaption><code>changed_job</code> replaces the failed no-runner attempt in slot 2 with a pass. The row keeps its length, order, and seed draws.</figcaption>
+      </figure>
+      <figure class="compare-panel">
+        <div class="compare-head">
+          <span class="mini-label">What-if · built-in example</span>
+          <code>build runner=at-once</code>
+        </div>
+        <div class="metric">
+          <div class="metric-top"><span class="metric-name">tries that pass</span><span class="pair"><span class="was">42.5%</span><span class="to">→</span><span class="now">65.1%</span></span></div>
+          <div class="metric-bars"><span class="b-was" style="width:65.3%"></span><span class="b-now" style="width:100%"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-top"><span class="metric-name">half finish within</span><span class="pair"><span class="was">6 min 13 s</span><span class="to">→</span><span class="now">6 min 10 s</span></span></div>
+          <div class="metric-bars"><span class="b-was" style="width:100%"></span><span class="b-now" style="width:99.2%"></span></div>
+        </div>
+        <div class="metric">
+          <div class="metric-top"><span class="metric-name">95% finish within</span><span class="pair"><span class="was">10 min 15 s</span><span class="to">→</span><span class="now">6 min 15 s</span></span></div>
+          <div class="metric-bars"><span class="b-was" style="width:100%"></span><span class="b-now" style="width:61%"></span></div>
+        </div>
+        <figcaption>All 1,000 tries keep their draws; only the changed job's attempts differ.</figcaption>
+      </figure>
+    </div>
+    <div class="search-strip reveal">
+      <div class="search-lead">
+        <span class="mini-label">Improve · Search</span>
+        <div class="chips">
+          <code>time=50%</code><code>runner=at-once</code><code>failures=none</code><code>skip=NEED</code>
+        </div>
+        <p>One change at a time · baseline once · skip unchanged tries</p>
+      </div>
+      <div class="search-arrow" aria-hidden="true">→</div>
+      <div class="search-out">
+        <div><span class="mini-label">More tries pass</span><small>rank by pass count, then time saved</small></div>
+        <div><span class="mini-label">Finish sooner</span><small>average time saved on tries that pass both ways</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide slide--codebase">
+    <div class="slide__head">
+      <p class="slide__label reveal">05 · The codebase</p>
+      <h2 class="slide__heading reveal">Small Blood modules, ringed by rules that keep results honest.</h2>
+    </div>
+    <div class="repo-grid reveal">
+      <figure class="repo-figure">
+        <div class="repo-map" role="img" aria-label="Module map. Entry: main.blood handles the CLI, protocol.blood the MCP tools, viewer.blood the viewer state. Offline core: model, engine, trace, insight, tries, change. Edges: github to actions to periods, publish, plus diagram, markdown, imports and guide.">
+          <div class="map-band">
+            <span class="map-tag">ENTRY · COMMANDS &amp; VIEWERS</span>
+            <div class="mod-row mod-row--entry">
+              <div class="mod"><b>main.blood</b><small>CLI · exit status</small></div>
+              <div class="mod"><b>protocol.blood</b><small>MCP tools · schemas</small></div>
+              <div class="mod"><b>viewer.blood</b><small>state · what-ifs · words</small></div>
+            </div>
+            <p class="map-foot"><code>terminal.blood</code> and <code>desktop.blood</code> draw layout and input; both read the same viewer state.</p>
+          </div>
+          <div class="map-band">
+            <span class="map-tag map-tag--accent">CORE · OFFLINE &amp; DETERMINISTIC</span>
+            <div class="core-row">
+              <div class="mod mod--core"><b>model.blood</b><small>types · validate</small></div>
+              <span class="flow-arrow">→</span>
+              <div class="mod mod--core"><b>engine.blood</b><small>scheduler · draw</small></div>
+              <span class="flow-arrow">→</span>
+              <div class="mod mod--core"><b>trace.blood</b><small>v1–v3 · replay</small></div>
+            </div>
+            <div class="flow-turn"><span>↓</span></div>
+            <div class="core-row">
+              <div class="mod mod--core"><b>change.blood</b><small>what-if · Search</small></div>
+              <span class="flow-arrow">←</span>
+              <div class="mod mod--core"><b>tries.blood</b><small>1,000 tries · atlas</small></div>
+              <span class="flow-arrow">←</span>
+              <div class="mod mod--core"><b>insight.blood</b><small>deciding chain</small></div>
+            </div>
+          </div>
+          <div class="map-band">
+            <span class="map-tag">EDGES · INPUT, OUTPUT, STORAGE</span>
+            <div class="mod-row">
+              <div class="mod mod--net mod--wrap"><b>github → actions → periods</b><small>only network: gh reads</small></div>
+              <div class="mod mod--wrap"><b>publish.blood</b><small>safe new trace writes</small></div>
+              <div class="mod mod--wrap"><b>diagram · markdown · imports · guide</b><small>exports · sessions · example</small></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>19 source modules: the offline core carries the model, scheduler, trace, and analysis; entry and edge modules handle people and the outside world.</figcaption>
+      </figure>
+      <div class="guardrails">
+        <p class="mini-label">Invariants</p>
+        <ul class="rule-list">
+          <li><b>Replay stays true.</b> A saved trace must reproduce every event for its version. Versions 1 and 2 still replay; version 3 adds <code>wait</code>.</li>
+          <li><b>Determinism is testable.</b> Threaded and inline runs print identical bytes. Every pool size uses seeds 0–999.</li>
+          <li><b>Changes stay comparable.</b> <code>changed_job</code> replaces attempts in place. <code>same_try</code> reuses a pool result only when peak workers and units still fit.</li>
+          <li><b>Edges stay small.</b> Only <code>github.blood</code> starts <code>gh</code>, read-only. <code>publish.blood</code> owns trace writes; MCP takes bounded inline JSON.</li>
+        </ul>
+        <div class="verify">
+          <p class="mini-label">Verify</p>
+          <pre><code>blood test &amp;&amp; blood check &amp;&amp; blood lint &amp;&amp; \
+blood build &amp;&amp; python3 tests/smoke.py</code></pre>
+        </div>
+        <p class="repo-meta">19 source + 5 test modules · 7,087 lines total · 2 saved trace fixtures</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // ===== DELIVERY CHECK (copy as is) =====
+  function autoFit() {
+    document.querySelectorAll('.slide__kpi-val').forEach(function(el) {
+      if (el.scrollWidth > el.clientWidth) {
+        el.style.transform = 'scale(' + el.clientWidth / el.scrollWidth + ')'; el.style.transformOrigin = 'left top';
+        el.closest('.slide').setAttribute('data-auto-fit', 'KPI value');
+      }
+    });
+    document.querySelectorAll('.slide--quote blockquote').forEach(function(el) {
+      var len = el.textContent.trim().length;
+      if (len > 150) {
+        el.style.fontSize = Math.max(16, Math.round(parseFloat(getComputedStyle(el).fontSize) * Math.max(.5, 150 / len))) + 'px';
+        el.closest('.slide').setAttribute('data-auto-fit', 'quote');
+      }
+    });
+  }
+  function checkSlideOverflow() {
+    var failures = [];
+    document.querySelectorAll('.slide').forEach(function(slide, i) {
+      var excess = Math.ceil(slide.scrollHeight - slide.clientHeight), fit = slide.getAttribute('data-auto-fit');
+      if (excess > 1 || fit) {
+        slide.setAttribute('data-slide-check', excess > 1 ? 'overflow' : 'auto-fit');
+        slide.setAttribute('data-slide-check-label', excess > 1 ? 'OVERFLOW — split or reduce (' + excess + 'px)' : 'AUTO-FIT USED — review budget (' + fit + ')');
+        failures.push('Slide ' + (i + 1) + ': ' + (excess > 1 ? 'vertical overflow ' + excess + 'px' : 'autoFit: ' + fit));
+      } else {
+        slide.removeAttribute('data-slide-check'); slide.removeAttribute('data-slide-check-label');
+      }
+    });
+    if (failures.length) console.error('Slide delivery check failed. ' + failures.join(' | ') + '. Split or reduce content; autoFit is only a safety net.');
+    else console.info('Slide delivery check passed: no vertical overflow or autoFit fallback.');
+    return failures;
+  }
+  function finishSlideRender() {
+    autoFit();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function() { requestAnimationFrame(checkSlideOverflow); });
+  }
+
+  // ===== ENGINE (copy as is) =====
+  function SlideEngine() {
+    this.deck = document.querySelector('.deck');
+    this.slides = [].slice.call(document.querySelectorAll('.slide'));
+    this.current = 0; this.total = this.slides.length;
+    this.storeKey = ['visual-explainer:slide-deck', location.pathname, document.title, this.total].join(':');
+    this.buildChrome(); this.bindEvents(); this.observe(); this.restore(); this.update();
+  }
+  SlideEngine.prototype.titleOf = function(i) {
+    var el = this.slides[i].querySelector('.slide__hero,.slide__heading,blockquote');
+    var t = el ? el.textContent.trim().replace(/\s+/g, ' ') : 'Slide ' + (i + 1);
+    return t.length > 58 ? t.slice(0, 56) + '…' : t;
+  };
+  SlideEngine.prototype.make = function(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+  SlideEngine.prototype.buildChrome = function() {
+    var self = this;
+    this.bar = document.body.appendChild(this.make('div', 'deck-progress'));
+    var dots = this.make('nav', 'deck-dots'); dots.setAttribute('aria-label', 'Slide navigation');
+    this.slides.forEach(function(_, i) {
+      var title = self.titleOf(i), d = self.make('button', 'deck-dot');
+      d.type = 'button'; d.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + title);
+      d.appendChild(self.make('span', 'deck-dot-label', title)); d.onclick = function() { self.goTo(i); };
+      dots.appendChild(d);
+    });
+    document.body.appendChild(dots); this.dots = [].slice.call(dots.children);
+    this.counter = document.body.appendChild(this.make('div', 'deck-counter')); this.counter.setAttribute('aria-live', 'polite');
+    this.hints = document.body.appendChild(this.make('div', 'deck-hints', '← → · O outline · ? help'));
+    this.hintTimer = setTimeout(function() { self.hints.classList.add('faded'); }, 4500);
+    this.overlay = this.make('div', 'deck-overlay'); this.overlay.setAttribute('aria-hidden', 'true');
+    this.panel = this.make('div', 'deck-panel'); this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.tabIndex = -1;
+    this.overlay.appendChild(this.panel); document.body.appendChild(this.overlay);
+    this.overlay.addEventListener('click', function(e) { if (e.target === self.overlay) self.closeOverlay(); });
+  };
+  SlideEngine.prototype.openOverlay = function(mode) {
+    var self = this, title = mode === 'help' ? 'Keyboard' : 'Outline';
+    this.panel.replaceChildren(this.make('div', 'deck-panel__header', title)); this.panel.setAttribute('aria-label', title);
+    if (mode === 'help') {
+      [['next', '→ / ↓ / Space'], ['previous', '← / ↑'], ['first / last', 'Home / End'], ['outline', 'O'], ['help', '?'], ['close', 'Esc']].forEach(function(r) {
+        var row = self.make('div', 'deck-help-row'); row.append(self.make('span', '', r[0]), self.make('kbd', '', r[1])); self.panel.appendChild(row);
+      });
+    } else {
+      this.slides.forEach(function(_, i) {
+        var b = self.make('button', 'deck-panel__button'); b.type = 'button';
+        if (i === self.current) b.setAttribute('aria-current', 'true');
+        b.append(self.make('span', 'deck-panel__number', String(i + 1)), self.make('span', '', self.titleOf(i)));
+        b.onclick = function() { self.goTo(i); self.closeOverlay(); }; self.panel.appendChild(b);
+      });
+    }
+    this.lastFocus = document.activeElement; this.overlay.classList.add('open'); this.overlay.setAttribute('aria-hidden', 'false'); this.panel.focus(); this.fadeHints();
+  };
+  SlideEngine.prototype.closeOverlay = function() {
+    this.overlay.classList.remove('open'); this.overlay.setAttribute('aria-hidden', 'true');
+    if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
+  };
+  SlideEngine.prototype.bindEvents = function() {
+    var self = this;
+    document.addEventListener('keydown', function(e) {
+      if (e.target.closest('.diagram-shell,.fig-scroll,.table-scroll,.code-scroll,input,textarea,select,[contenteditable]')) return;
+      var open = self.overlay.classList.contains('open');
+      if (e.key === 'Escape' && open) { e.preventDefault(); self.closeOverlay(); return; }
+      if (e.key === 'o' || e.key === 'O' || e.key === '?') { e.preventDefault(); open ? self.closeOverlay() : self.openOverlay(e.key === '?' ? 'help' : 'outline'); return; }
+      if (open) return;
+      if (['ArrowDown', 'ArrowRight', ' ', 'PageDown'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current + 1); }
+      else if (['ArrowUp', 'ArrowLeft', 'PageUp'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); self.goTo(0); }
+      else if (e.key === 'End') { e.preventDefault(); self.goTo(self.total - 1); }
+      self.fadeHints();
+    });
+    addEventListener('hashchange', function() { var i = self.fromHash(); if (i !== null && i !== self.current) self.goTo(i); });
+    var y0;
+    this.deck.addEventListener('touchstart', function(e) { y0 = e.touches[0].clientY; }, { passive: true });
+    this.deck.addEventListener('touchend', function(e) { var dy = y0 - e.changedTouches[0].clientY; if (Math.abs(dy) > 50) self.goTo(self.current + (dy > 0 ? 1 : -1)); });
+  };
+  SlideEngine.prototype.fromHash = function() { var m = /^#(?:slide-)?(\d+)$/.exec(location.hash); var i = m ? +m[1] - 1 : -1; return i >= 0 && i < this.total ? i : null; };
+  SlideEngine.prototype.restore = function() {
+    var i = this.fromHash();
+    if (i === null) { try { var j = parseInt(localStorage.getItem(this.storeKey), 10); if (j > 0 && j < this.total) i = j; } catch (e) {} }
+    if (i) { var self = this; this.current = i; setTimeout(function() { self.slides[i].scrollIntoView({ block: 'start', behavior: 'instant' }); }, 60); }
+  };
+  SlideEngine.prototype.observe = function() {
+    var self = this, obs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) { if (en.isIntersecting) { en.target.classList.add('visible'); self.current = self.slides.indexOf(en.target); self.update(); } });
+    }, { threshold: .5 });
+    this.slides.forEach(function(s) { obs.observe(s); });
+  };
+  SlideEngine.prototype.goTo = function(i) { this.slides[Math.max(0, Math.min(i, this.total - 1))].scrollIntoView({ behavior: 'smooth' }); };
+  SlideEngine.prototype.update = function() {
+    var c = this.current, pct = Math.round((c + 1) / this.total * 100);
+    this.bar.style.width = pct + '%';
+    this.dots.forEach(function(d, i) { i === c ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'); });
+    this.counter.textContent = (c + 1) + ' / ' + this.total + ' · ' + pct + '%';
+    // file:// pages throw on replaceState and storage can be blocked; keep the two independent.
+    try { history.replaceState(null, '', '#slide-' + (c + 1)); } catch (e) {}
+    try { localStorage.setItem(this.storeKey, String(c)); } catch (e) {}
+  };
+  SlideEngine.prototype.fadeHints = function() { clearTimeout(this.hintTimer); this.hints.classList.add('faded'); };
+
+  new SlideEngine();
+  finishSlideRender();
+</script>
+</body>
+</html>

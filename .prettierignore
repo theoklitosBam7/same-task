@@ -1,0 +1,3 @@
+pnpm-lock.yaml
+# Outputs stay exactly as the models wrote them.
+experiments/*/runs/*/output/

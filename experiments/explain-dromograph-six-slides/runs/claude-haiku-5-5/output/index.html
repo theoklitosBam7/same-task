@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How Dromograph works</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23111111'/%3E%3Cpath d='M18 44V20h16a8 8 0 0 1 0 16H18' fill='none' stroke='%23ff6e50' stroke-width='5'/%3E%3C/svg%3E">
+<!-- Six-slide deck on how the Dromograph repository works. The engine, chrome and delivery check come from the visual-explainer slide template. -->
+<script>document.documentElement.classList.add('js');</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --font-display: 'Instrument Serif', Georgia, serif; /* headings only; reading text stays sans */
+    --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --bg: #fbfbf9; --surface: #f1f0ec; --border: #e2e0da; --border-bright: #8c8a85;
+    --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --accent-dim: rgba(204,52,24,.12);
+    --ok: #1d7443; --risk: #a01d48;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f0f0f; --surface: #1a1a19; --border: #2b2a28; --border-bright: #696763;
+      --text: #f2f0eb; --text-dim: #a4a19b; --accent: #ff6e50; --accent-dim: rgba(255,110,80,.14);
+      --ok: #6cc492; --risk: #f57fa2;
+    }
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font-body); color: var(--text); background: var(--bg); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--accent-dim); }
+
+  /* ===== ENGINE ===== */
+  .deck { height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; }
+  .slide {
+    height: 100dvh; scroll-snap-align: start; overflow: hidden; position: relative; isolation: isolate;
+    display: flex; flex-direction: column; justify-content: center; gap: clamp(16px, 2.5vh, 28px);
+    padding: clamp(40px, 7vh, 88px) clamp(32px, 8vw, 128px);
+    transition: opacity .6s cubic-bezier(.16,1,.3,1), transform .6s cubic-bezier(.16,1,.3,1);
+  }
+  .js .slide { opacity: 0; transform: translateY(32px); }
+  .slide.visible { opacity: 1; transform: none; }
+  .js .slide .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s, transform .5s; }
+  .slide.visible .reveal { opacity: 1; transform: none; }
+  .slide.visible .reveal:nth-child(2) { transition-delay: .08s; }
+  .slide.visible .reveal:nth-child(3) { transition-delay: .16s; }
+  .slide.visible .reveal:nth-child(4) { transition-delay: .24s; }
+
+  /* ===== DELIVERY CHECK: reduced motion doubles as the fit test ===== */
+  @media (prefers-reduced-motion: reduce) {
+    .deck { scroll-behavior: auto; }
+    .slide, .slide .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .slide[data-slide-check] { outline: 4px solid var(--risk); outline-offset: -4px; }
+    .slide[data-slide-check="auto-fit"] { outline-color: var(--accent); }
+    .slide[data-slide-check]::after {
+      content: attr(data-slide-check-label); position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 20; padding: 6px 10px; border-radius: 4px; color: var(--bg); background: var(--risk); font: 600 12px/1.2 var(--font-mono); pointer-events: none;
+    }
+    .slide[data-slide-check="auto-fit"]::after { background: var(--accent); }
+  }
+
+  /* ===== CHROME ===== */
+  .deck-progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--accent); z-index: 100; transition: width .3s; pointer-events: none; }
+  .deck-dots {
+    position: fixed; right: clamp(12px, 2vw, 24px); top: 50%; transform: translateY(-50%); z-index: 100;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 6px; width: 32px;
+    max-height: min(70dvh, 560px); overflow-y: auto; border-radius: 10px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(6px); transition: width .2s;
+  }
+  .deck-dots:hover, .deck-dots:focus-within { align-items: stretch; width: min(260px, calc(100vw - 32px)); border: 1px solid var(--border); }
+  .deck-dot {
+    display: grid; grid-template-columns: 8px minmax(0,1fr); align-items: center; gap: 0; width: 20px; min-height: 24px;
+    padding: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-dim);
+    font: 500 12px/1.2 var(--font-mono); text-align: left; cursor: pointer;
+  }
+  .deck-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; justify-self: center; }
+  .deck-dot-label { max-width: 0; overflow: hidden; opacity: 0; white-space: nowrap; text-overflow: ellipsis; transition: max-width .2s, opacity .2s; }
+  .deck-dots:hover .deck-dot, .deck-dots:focus-within .deck-dot { gap: 10px; width: 100%; }
+  .deck-dots:hover .deck-dot-label, .deck-dots:focus-within .deck-dot-label { max-width: 200px; opacity: 1; }
+  .deck-dot:hover { color: var(--text); }
+  .deck-dot[aria-current="true"] { color: var(--accent); }
+  .deck-dot[aria-current="true"]::before { opacity: 1; transform: scale(1.4); }
+  .deck-dot:focus-visible, .deck-panel__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .deck-counter, .deck-hints { position: fixed; bottom: clamp(12px, 2vh, 24px); z-index: 100; font: 500 12px var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-counter { right: clamp(16px, 2vw, 28px); }
+  .deck-hints { left: 50%; transform: translateX(-50%); transition: opacity .5s; white-space: nowrap; }
+  .deck-hints.faded { opacity: 0; pointer-events: none; }
+  .deck-overlay { position: fixed; inset: 0; z-index: 200; display: none; place-items: center; padding: 24px; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); }
+  .deck-overlay.open { display: grid; }
+  .deck-panel { width: min(560px, 86vw); max-height: 80dvh; overflow: auto; padding: 16px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-family: var(--font-mono); box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  .deck-panel:focus { outline: none; }
+  .deck-panel__header { margin: 2px 10px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+  .deck-panel__button { display: flex; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: 14px/1.3 var(--font-body); text-align: left; cursor: pointer; }
+  /* Accent text on its own tint drops under 4.5:1; the tint carries the state, the text stays --text. */
+  .deck-panel__button:hover, .deck-panel__button[aria-current="true"] { background: var(--accent-dim); color: var(--text); }
+  .deck-panel__number { min-width: 22px; font: 500 12px/1.6 var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .deck-help-row { display: flex; justify-content: space-between; gap: 24px; padding: 7px 10px; font-size: 13px; }
+  .deck-help-row kbd { padding: 2px 8px; border: 1px solid var(--border-bright); border-radius: 4px; font: inherit; }
+
+  /* ===== SKIN ===== */
+  .slide__hero { font: 400 clamp(56px, 11vw, 148px)/.92 var(--font-display); letter-spacing: -.035em; text-wrap: balance; max-width: 12ch; }
+  .slide__heading { font: 400 clamp(32px, 4.4vw, 56px)/1.05 var(--font-display); letter-spacing: -.02em; text-wrap: balance; max-width: 30ch; }
+  .slide__body { font-size: clamp(18px, 2vw, 24px); line-height: 1.45; color: var(--text-dim); max-width: 38ch; text-wrap: pretty; }
+  .slide__label { font: 600 clamp(12px, 1.2vw, 14px) var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .slide__meta { display: flex; flex-wrap: wrap; gap: 24px; padding-top: 16px; border-top: 1px solid var(--border); font: 500 clamp(12px, 1.2vw, 14px) var(--font-mono); color: var(--text-dim); }
+  .slide--title { justify-content: flex-end; }
+  .slide--diagram .slide__body { max-width: 60ch; }
+
+  /* Figures: node text 24px, edge labels 18px, strokes 2.5px, at slide scale. */
+  .fig-scroll { width: 100%; overflow-x: auto; }
+  .fig { display: block; width: 100%; height: auto; max-height: 50dvh; }
+  .box rect { fill: var(--surface); stroke: var(--border-bright); stroke-width: 2.5; }
+  .box--hot rect { stroke: var(--accent); stroke-width: 3.5; }
+  .box--result rect { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 2.5; }
+  .t-title { font: 600 24px var(--font-body); fill: var(--text); }
+  .t-sub { font: 400 18px var(--font-body); fill: var(--text-dim); }
+  .t-note { font: 500 18px var(--font-body); fill: var(--text-dim); }
+  .edge { fill: none; stroke: var(--border-bright); stroke-width: 2.5; }
+  .edge--hot { stroke: var(--accent); stroke-width: 3.5; }
+  .arrowhead { fill: var(--border-bright); }
+  .slide--diagram .arrowhead { fill: var(--text-dim); }
+
+  .slide__number { position: absolute; right: clamp(32px, 8vw, 128px); top: 6vh; font: clamp(120px, 24vw, 300px)/.8 var(--font-display); color: var(--accent); }
+
+  .slide__kpis { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1px; background: var(--border); border-block: 1px solid var(--border); }
+  .kpi { background: var(--bg); padding: clamp(16px, 3vh, 32px) clamp(12px, 2vw, 28px) clamp(16px, 3vh, 32px) 0; min-width: 0; }
+  .kpi + .kpi { padding-left: clamp(12px, 2vw, 28px); }
+  .slide__kpi-val { font: 400 clamp(44px, 6vw, 80px)/1 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kpi:first-child .slide__kpi-val { font-size: clamp(72px, 12vw, 168px); color: var(--accent); letter-spacing: -.03em; }
+  .slide__kpi-val small { font: 500 .3em var(--font-mono); color: var(--text-dim); letter-spacing: 0; }
+  .slide__kpi-label { margin-top: 12px; font: 500 clamp(12px, 1.2vw, 14px) var(--font-mono); color: var(--text-dim); }
+
+  @media (max-height: 600px) { .slide { padding: 24px clamp(24px, 6vw, 64px); } .slide__number { display: none; } .fig { max-height: 40dvh; } }
+  @media (max-height: 500px) { .deck-dots { display: none; } }
+  @media (max-width: 768px) {
+    .slide__kpis { grid-template-columns: 1fr; }
+    .kpi + .kpi { padding-left: 0; }
+    .fig-scroll .fig { min-width: 720px; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <section class="slide slide--title">
+    <p class="slide__label reveal">How the repository works</p>
+    <h1 class="slide__hero reveal">Dromograph</h1>
+    <p class="slide__body reveal">It reads a finished GitHub Actions run and simulates the workflow 1,000 times. It never runs your jobs.</p>
+    <p class="slide__meta reveal"><span>Simulated results only</span><span>Blood 0.0.25</span><span>Version 0.1.1</span></p>
+  </section>
+
+  <section class="slide slide--diagram">
+    <p class="slide__label reveal">Overview</p>
+    <h2 class="slide__heading reveal">Run data in, simulated tries out</h2>
+    <div class="fig-scroll reveal">
+      <svg class="fig" viewBox="0 0 1010 400" role="img" aria-label="A GitHub run is read by gh into a flow file. The engine simulates one try, which is repeated 1,000 times. The results feed explain, tries, improve, what-if, the windows and the mcp tools.">
+        <defs>
+          <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <g class="box"><rect x="0" y="40" width="200" height="130" rx="10"/>
+          <text class="t-title" x="100" y="96" text-anchor="middle">GitHub run</text>
+          <text class="t-sub" x="100" y="130" text-anchor="middle">read by gh</text></g>
+        <g class="box"><rect x="270" y="40" width="200" height="130" rx="10"/>
+          <text class="t-title" x="370" y="96" text-anchor="middle">Flow file</text>
+          <text class="t-sub" x="370" y="130" text-anchor="middle">JSON, one workflow</text></g>
+        <g class="box"><rect x="540" y="40" width="200" height="130" rx="10"/>
+          <text class="t-title" x="640" y="96" text-anchor="middle">One try</text>
+          <text class="t-sub" x="640" y="130" text-anchor="middle">no job runs</text></g>
+        <g class="box"><rect x="810" y="40" width="200" height="130" rx="10"/>
+          <text class="t-title" x="910" y="96" text-anchor="middle">1,000 tries</text>
+          <text class="t-sub" x="910" y="130" text-anchor="middle">tries 0 to 999</text></g>
+        <line class="edge" x1="202" y1="105" x2="268" y2="105" marker-end="url(#ar2)"/>
+        <line class="edge" x1="472" y1="105" x2="538" y2="105" marker-end="url(#ar2)"/>
+        <line class="edge" x1="742" y1="105" x2="808" y2="105" marker-end="url(#ar2)"/>
+        <line class="edge" x1="910" y1="170" x2="910" y2="228" marker-end="url(#ar2)"/>
+        <g class="box box--result"><rect x="560" y="230" width="450" height="130" rx="10"/>
+          <text class="t-title" x="585" y="282">Results</text>
+          <text class="t-sub" x="585" y="316">explain, tries, improve</text>
+          <text class="t-sub" x="585" y="346">what-if, gui, tui, mcp</text></g>
+        <text class="t-note" x="0" y="280">Everything is simulated.</text>
+        <text class="t-note" x="0" y="310">Only dromograph github uses the network.</text>
+      </svg>
+    </div>
+    <p class="slide__body reveal">Only dromograph github reads from GitHub, and it only reads through gh. No command runs a job.</p>
+  </section>
+
+  <section class="slide slide--diagram">
+    <p class="slide__label reveal">Simulation</p>
+    <h2 class="slide__heading reveal">Every try rolls its own failures</h2>
+    <div class="fig-scroll reveal">
+      <svg class="fig" viewBox="0 0 900 340" role="img" aria-label="Four jobs. fetch has no failures and leads to test and lint. test fails 55 percent of its attempts and allows one retry. lint has no failures. ship needs test and lint.">
+        <defs>
+          <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <path class="edge" d="M230,170 C282,170 282,75 335,75" marker-end="url(#ar3)"/>
+        <path class="edge" d="M230,170 C282,170 282,265 335,265" marker-end="url(#ar3)"/>
+        <path class="edge" d="M565,75 C617,75 617,170 670,170" marker-end="url(#ar3)"/>
+        <path class="edge" d="M565,265 C617,265 617,170 670,170" marker-end="url(#ar3)"/>
+        <g class="box"><rect x="0" y="125" width="230" height="90" rx="10"/>
+          <text class="t-title" x="115" y="163" text-anchor="middle">fetch</text>
+          <text class="t-sub" x="115" y="193" text-anchor="middle">fails 0%</text></g>
+        <g class="box box--hot"><rect x="335" y="30" width="230" height="90" rx="10"/>
+          <text class="t-title" x="450" y="68" text-anchor="middle">test</text>
+          <text class="t-sub" x="450" y="98" text-anchor="middle">fails 55%, 1 retry</text></g>
+        <g class="box"><rect x="335" y="220" width="230" height="90" rx="10"/>
+          <text class="t-title" x="450" y="258" text-anchor="middle">lint</text>
+          <text class="t-sub" x="450" y="288" text-anchor="middle">fails 0%</text></g>
+        <g class="box"><rect x="670" y="125" width="230" height="90" rx="10"/>
+          <text class="t-title" x="785" y="163" text-anchor="middle">ship</text>
+          <text class="t-sub" x="785" y="193" text-anchor="middle">needs test and lint</text></g>
+      </svg>
+    </div>
+    <p class="slide__body reveal">Each attempt draws a number from its job name, its attempt number and the try number. It fails when that number is below fail_pct. A failed attempt runs again at once, if retries allow.</p>
+  </section>
+
+  <section class="slide slide--dashboard">
+    <p class="slide__label reveal">Results</p>
+    <h2 class="slide__heading reveal">Dromograph names the job to fix first</h2>
+    <div class="slide__kpis reveal">
+      <div class="kpi"><div class="slide__kpi-val">43%</div><div class="slide__kpi-label">of simulated tries pass</div></div>
+      <div class="kpi"><div class="slide__kpi-val">62%</div><div class="slide__kpi-label">of failing tries: the build got no runner</div></div>
+      <div class="kpi"><div class="slide__kpi-val">6.2<small> min</small></div><div class="slide__kpi-label">half of passing tries finish within 6 min 13 s</div></div>
+    </div>
+    <p class="slide__body reveal">From the built-in example, octo-org/shop, an invented repository. Fix first names the job that fails in the most failing tries. All numbers are simulated.</p>
+  </section>
+
+  <section class="slide slide--diagram">
+    <p class="slide__label reveal">Code</p>
+    <h2 class="slide__heading reveal">The code follows one pipeline</h2>
+    <div class="fig-scroll reveal">
+      <svg class="fig" viewBox="0 -24 1040 424" role="img" aria-label="main.blood starts each command. Data moves left to right: actions and github read a run, engine and model simulate one try, tries and insight give the answer, and the viewer shows it. trace and publish save runs, and change feeds what-if and improve into tries.">
+        <defs>
+          <marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <g class="box"><rect x="270" y="0" width="500" height="90" rx="10"/>
+          <text class="t-title" x="520" y="38" text-anchor="middle">main.blood</text>
+          <text class="t-sub" x="520" y="70" text-anchor="middle">commands and exit status</text></g>
+        <line class="edge" x1="470" y1="90" x2="380" y2="148" marker-end="url(#ar5)"/>
+        <line class="edge" x1="570" y1="90" x2="650" y2="148" marker-end="url(#ar5)"/>
+        <g class="box"><rect x="0" y="150" width="220" height="110" rx="10"/>
+          <text class="t-title" x="110" y="194" text-anchor="middle">actions, github</text>
+          <text class="t-sub" x="110" y="230" text-anchor="middle">read GitHub runs</text></g>
+        <g class="box"><rect x="270" y="150" width="220" height="110" rx="10"/>
+          <text class="t-title" x="380" y="194" text-anchor="middle">engine, model</text>
+          <text class="t-sub" x="380" y="230" text-anchor="middle">simulate one try</text></g>
+        <g class="box"><rect x="540" y="150" width="220" height="110" rx="10"/>
+          <text class="t-title" x="650" y="194" text-anchor="middle">tries, insight</text>
+          <text class="t-sub" x="650" y="230" text-anchor="middle">1,000 tries</text></g>
+        <g class="box"><rect x="810" y="150" width="220" height="110" rx="10"/>
+          <text class="t-title" x="920" y="194" text-anchor="middle">viewer</text>
+          <text class="t-sub" x="920" y="230" text-anchor="middle">window and terminal</text></g>
+        <line class="edge" x1="222" y1="205" x2="268" y2="205" marker-end="url(#ar5)"/>
+        <line class="edge" x1="492" y1="205" x2="538" y2="205" marker-end="url(#ar5)"/>
+        <line class="edge" x1="762" y1="205" x2="808" y2="205" marker-end="url(#ar5)"/>
+        <line class="edge" x1="380" y1="262" x2="380" y2="298" marker-end="url(#ar5)"/>
+        <line class="edge" x1="650" y1="298" x2="650" y2="264" marker-end="url(#ar5)"/>
+        <g class="box"><rect x="270" y="300" width="220" height="90" rx="10"/>
+          <text class="t-title" x="380" y="338" text-anchor="middle">trace, publish</text>
+          <text class="t-sub" x="380" y="368" text-anchor="middle">saved, replayable</text></g>
+        <g class="box"><rect x="540" y="300" width="220" height="90" rx="10"/>
+          <text class="t-title" x="650" y="338" text-anchor="middle">change</text>
+          <text class="t-sub" x="650" y="368" text-anchor="middle">what-if, improve</text></g>
+      </svg>
+    </div>
+    <p class="slide__body reveal">Each command in main.blood runs this pipeline. docs/development.md lists the source files and their roles.</p>
+  </section>
+
+  <section class="slide slide--diagram">
+    <p class="slide__label reveal">Changes</p>
+    <h2 class="slide__heading reveal">Five checks gate every change</h2>
+    <div class="fig-scroll reveal">
+      <svg class="fig" viewBox="0 0 1090 330" role="img" aria-label="Five checks in order: blood test, blood check, blood lint, blood build, then the smoke tests. Below them, a rule for changes to event order, fields or the failure draw, and a CI check on each push.">
+        <g class="box"><rect x="0" y="40" width="170" height="110" rx="10"/>
+          <text class="t-title" x="85" y="90" text-anchor="middle">blood test</text>
+          <text class="t-sub" x="85" y="124" text-anchor="middle">step 1 of 5</text></g>
+        <g class="box"><rect x="230" y="40" width="170" height="110" rx="10"/>
+          <text class="t-title" x="315" y="90" text-anchor="middle">blood check</text>
+          <text class="t-sub" x="315" y="124" text-anchor="middle">step 2 of 5</text></g>
+        <g class="box"><rect x="460" y="40" width="170" height="110" rx="10"/>
+          <text class="t-title" x="545" y="90" text-anchor="middle">blood lint</text>
+          <text class="t-sub" x="545" y="124" text-anchor="middle">step 3 of 5</text></g>
+        <g class="box"><rect x="690" y="40" width="170" height="110" rx="10"/>
+          <text class="t-title" x="775" y="90" text-anchor="middle">blood build</text>
+          <text class="t-sub" x="775" y="124" text-anchor="middle">step 4 of 5</text></g>
+        <g class="box"><rect x="920" y="40" width="170" height="110" rx="10"/>
+          <text class="t-title" x="1005" y="90" text-anchor="middle">smoke tests</text>
+          <text class="t-sub" x="1005" y="124" text-anchor="middle">step 5 of 5</text></g>
+        <line class="edge" x1="172" y1="95" x2="228" y2="95" marker-end="url(#ar6)"/>
+        <line class="edge" x1="402" y1="95" x2="458" y2="95" marker-end="url(#ar6)"/>
+        <line class="edge" x1="632" y1="95" x2="688" y2="95" marker-end="url(#ar6)"/>
+        <line class="edge" x1="862" y1="95" x2="918" y2="95" marker-end="url(#ar6)"/>
+        <g class="box box--hot"><rect x="0" y="210" width="620" height="100" rx="10"/>
+          <text class="t-title" x="20" y="252">Changed events, fields or failure draw?</text>
+          <text class="t-sub" x="20" y="288">Set a new trace VERSION. Older traces must still replay.</text></g>
+        <g class="box"><rect x="660" y="210" width="430" height="100" rx="10"/>
+          <text class="t-title" x="680" y="252">CI</text>
+          <text class="t-sub" x="680" y="288">same checks on each push, on macOS</text></g>
+        <defs>
+          <marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="16" markerHeight="16" markerUnits="userSpaceOnUse" orient="auto"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+      </svg>
+    </div>
+    <p class="slide__body reveal">Run them in this order from the repository root. Build before the smoke tests, because they run the built program.</p>
+  </section>
+
+</div>
+
+<script>
+  // ===== DELIVERY CHECK (copy as is) =====
+  function autoFit() {
+    document.querySelectorAll('.slide__kpi-val').forEach(function(el) {
+      if (el.scrollWidth > el.clientWidth) {
+        el.style.transform = 'scale(' + el.clientWidth / el.scrollWidth + ')'; el.style.transformOrigin = 'left top';
+        el.closest('.slide').setAttribute('data-auto-fit', 'KPI value');
+      }
+    });
+    document.querySelectorAll('.slide--quote blockquote').forEach(function(el) {
+      var len = el.textContent.trim().length;
+      if (len > 150) {
+        el.style.fontSize = Math.max(16, Math.round(parseFloat(getComputedStyle(el).fontSize) * Math.max(.5, 150 / len))) + 'px';
+        el.closest('.slide').setAttribute('data-auto-fit', 'quote');
+      }
+    });
+  }
+  function checkSlideOverflow() {
+    var failures = [];
+    document.querySelectorAll('.slide').forEach(function(slide, i) {
+      var excess = Math.ceil(slide.scrollHeight - slide.clientHeight), fit = slide.getAttribute('data-auto-fit');
+      if (excess > 1 || fit) {
+        slide.setAttribute('data-slide-check', excess > 1 ? 'overflow' : 'auto-fit');
+        slide.setAttribute('data-slide-check-label', excess > 1 ? 'OVERFLOW — split or reduce (' + excess + 'px)' : 'AUTO-FIT USED — review budget (' + fit + ')');
+        failures.push('Slide ' + (i + 1) + ': ' + (excess > 1 ? 'vertical overflow ' + excess + 'px' : 'autoFit: ' + fit));
+      } else {
+        slide.removeAttribute('data-slide-check'); slide.removeAttribute('data-slide-check-label');
+      }
+    });
+    if (failures.length) console.error('Slide delivery check failed. ' + failures.join(' | ') + '. Split or reduce content; autoFit is only a safety net.');
+    else console.info('Slide delivery check passed: no vertical overflow or autoFit fallback.');
+    return failures;
+  }
+  function finishSlideRender() {
+    autoFit();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function() { requestAnimationFrame(checkSlideOverflow); });
+  }
+
+  // ===== ENGINE (copy as is) =====
+  function SlideEngine() {
+    this.deck = document.querySelector('.deck');
+    this.slides = [].slice.call(document.querySelectorAll('.slide'));
+    this.current = 0; this.total = this.slides.length;
+    this.storeKey = ['visual-explainer:slide-deck', location.pathname, document.title, this.total].join(':');
+    this.buildChrome(); this.bindEvents(); this.observe(); this.restore(); this.update();
+  }
+  SlideEngine.prototype.titleOf = function(i) {
+    var el = this.slides[i].querySelector('.slide__hero,.slide__heading,blockquote');
+    var t = el ? el.textContent.trim().replace(/\s+/g, ' ') : 'Slide ' + (i + 1);
+    return t.length > 58 ? t.slice(0, 56) + '…' : t;
+  };
+  SlideEngine.prototype.make = function(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+  SlideEngine.prototype.buildChrome = function() {
+    var self = this;
+    this.bar = document.body.appendChild(this.make('div', 'deck-progress'));
+    var dots = this.make('nav', 'deck-dots'); dots.setAttribute('aria-label', 'Slide navigation');
+    this.slides.forEach(function(_, i) {
+      var title = self.titleOf(i), d = self.make('button', 'deck-dot');
+      d.type = 'button'; d.setAttribute('aria-label', 'Go to slide ' + (i + 1) + ': ' + title);
+      d.appendChild(self.make('span', 'deck-dot-label', title)); d.onclick = function() { self.goTo(i); };
+      dots.appendChild(d);
+    });
+    document.body.appendChild(dots); this.dots = [].slice.call(dots.children);
+    this.counter = document.body.appendChild(this.make('div', 'deck-counter')); this.counter.setAttribute('aria-live', 'polite');
+    this.hints = document.body.appendChild(this.make('div', 'deck-hints', '← → · O outline · ? help'));
+    this.hintTimer = setTimeout(function() { self.hints.classList.add('faded'); }, 4500);
+    this.overlay = this.make('div', 'deck-overlay'); this.overlay.setAttribute('aria-hidden', 'true');
+    this.panel = this.make('div', 'deck-panel'); this.panel.setAttribute('role', 'dialog'); this.panel.setAttribute('aria-modal', 'true'); this.panel.tabIndex = -1;
+    this.overlay.appendChild(this.panel); document.body.appendChild(this.overlay);
+    this.overlay.addEventListener('click', function(e) { if (e.target === self.overlay) self.closeOverlay(); });
+  };
+  SlideEngine.prototype.openOverlay = function(mode) {
+    var self = this, title = mode === 'help' ? 'Keyboard' : 'Outline';
+    this.panel.replaceChildren(this.make('div', 'deck-panel__header', title)); this.panel.setAttribute('aria-label', title);
+    if (mode === 'help') {
+      [['next', '→ / ↓ / Space'], ['previous', '← / ↑'], ['first / last', 'Home / End'], ['outline', 'O'], ['help', '?'], ['close', 'Esc']].forEach(function(r) {
+        var row = self.make('div', 'deck-help-row'); row.append(self.make('span', '', r[0]), self.make('kbd', '', r[1])); self.panel.appendChild(row);
+      });
+    } else {
+      this.slides.forEach(function(_, i) {
+        var b = self.make('button', 'deck-panel__button'); b.type = 'button';
+        if (i === self.current) b.setAttribute('aria-current', 'true');
+        b.append(self.make('span', 'deck-panel__number', String(i + 1)), self.make('span', '', self.titleOf(i)));
+        b.onclick = function() { self.goTo(i); self.closeOverlay(); }; self.panel.appendChild(b);
+      });
+    }
+    this.lastFocus = document.activeElement; this.overlay.classList.add('open'); this.overlay.setAttribute('aria-hidden', 'false'); this.panel.focus(); this.fadeHints();
+  };
+  SlideEngine.prototype.closeOverlay = function() {
+    this.overlay.classList.remove('open'); this.overlay.setAttribute('aria-hidden', 'true');
+    if (this.lastFocus && this.lastFocus.focus) this.lastFocus.focus();
+  };
+  SlideEngine.prototype.bindEvents = function() {
+    var self = this;
+    document.addEventListener('keydown', function(e) {
+      if (e.target.closest('.diagram-shell,.fig-scroll,.table-scroll,.code-scroll,input,textarea,select,[contenteditable]')) return;
+      var open = self.overlay.classList.contains('open');
+      if (e.key === 'Escape' && open) { e.preventDefault(); self.closeOverlay(); return; }
+      if (e.key === 'o' || e.key === 'O' || e.key === '?') { e.preventDefault(); open ? self.closeOverlay() : self.openOverlay(e.key === '?' ? 'help' : 'outline'); return; }
+      if (open) return;
+      if (['ArrowDown', 'ArrowRight', ' ', 'PageDown'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current + 1); }
+      else if (['ArrowUp', 'ArrowLeft', 'PageUp'].indexOf(e.key) > -1) { e.preventDefault(); self.goTo(self.current - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); self.goTo(0); }
+      else if (e.key === 'End') { e.preventDefault(); self.goTo(self.total - 1); }
+      self.fadeHints();
+    });
+    addEventListener('hashchange', function() { var i = self.fromHash(); if (i !== null && i !== self.current) self.goTo(i); });
+    var y0;
+    this.deck.addEventListener('touchstart', function(e) { y0 = e.touches[0].clientY; }, { passive: true });
+    this.deck.addEventListener('touchend', function(e) { var dy = y0 - e.changedTouches[0].clientY; if (Math.abs(dy) > 50) self.goTo(self.current + (dy > 0 ? 1 : -1)); });
+  };
+  SlideEngine.prototype.fromHash = function() { var m = /^#(?:slide-)?(\d+)$/.exec(location.hash); var i = m ? +m[1] - 1 : -1; return i >= 0 && i < this.total ? i : null; };
+  SlideEngine.prototype.restore = function() {
+    var i = this.fromHash();
+    if (i === null) { try { var j = parseInt(localStorage.getItem(this.storeKey), 10); if (j > 0 && j < this.total) i = j; } catch (e) {} }
+    if (i) { var self = this; this.current = i; setTimeout(function() { self.slides[i].scrollIntoView({ block: 'start', behavior: 'instant' }); }, 60); }
+  };
+  SlideEngine.prototype.observe = function() {
+    var self = this, obs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) { if (en.isIntersecting) { en.target.classList.add('visible'); self.current = self.slides.indexOf(en.target); self.update(); } });
+    }, { threshold: .5 });
+    this.slides.forEach(function(s) { obs.observe(s); });
+  };
+  SlideEngine.prototype.goTo = function(i) { this.slides[Math.max(0, Math.min(i, this.total - 1))].scrollIntoView({ behavior: 'smooth' }); };
+  SlideEngine.prototype.update = function() {
+    var c = this.current, pct = Math.round((c + 1) / this.total * 100);
+    this.bar.style.width = pct + '%';
+    this.dots.forEach(function(d, i) { i === c ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current'); });
+    this.counter.textContent = (c + 1) + ' / ' + this.total + ' · ' + pct + '%';
+    // file:// pages throw on replaceState and storage can be blocked; keep the two independent.
+    try { history.replaceState(null, '', '#slide-' + (c + 1)); } catch (e) {}
+    try { localStorage.setItem(this.storeKey, String(c)); } catch (e) {}
+  };
+  SlideEngine.prototype.fadeHints = function() { clearTimeout(this.hintTimer); this.hints.classList.add('faded'); };
+
+  new SlideEngine();
+  finishSlideRender();
+</script>
+</body>
+</html>
