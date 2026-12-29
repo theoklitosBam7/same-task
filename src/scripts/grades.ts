@@ -22,12 +22,13 @@ function shuffled(codes: string[]): string[] {
 export function loadJudgement(experiment: string, codes: string[]): Judgement {
   let saved: Partial<Judgement> = {};
   try {
-    saved = JSON.parse(localStorage.getItem(keyOf(experiment)) ?? "{}");
+    saved = JSON.parse(localStorage.getItem(keyOf(experiment)) ?? "{}") ?? {};
   } catch {
     // Storage is blocked or damaged, so this visit starts from nothing.
   }
 
-  const known = (saved.order ?? []).filter((code) => codes.includes(code));
+  const order = Array.isArray(saved.order) ? saved.order : [];
+  const known = [...new Set(order)].filter((code) => codes.includes(code));
   const added = codes.filter((code) => !known.includes(code));
   const grades = Object.entries(saved.grades ?? {}).filter(
     ([code, grade]) => codes.includes(code) && GRADES.includes(grade),
