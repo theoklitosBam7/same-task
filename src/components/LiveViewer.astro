@@ -82,6 +82,8 @@ const { canGrade = false, hint, noun } = Astro.props;
     height: 100%;
     border: 0;
     background: var(--sheet);
+    /* Some results follow the theme. The previews show them dark. See capture.ts. */
+    color-scheme: dark;
   }
 
   @media (max-width: 40rem) {

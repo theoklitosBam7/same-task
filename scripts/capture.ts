@@ -43,6 +43,8 @@ async function capture(run: string): Promise<void> {
   try {
     await browser("open", "about:blank");
     await browser("set", "viewport", "1280", "720");
+    // The theme of the live frame in LiveViewer.astro, on every computer.
+    await browser("set", "media", "dark");
     await browser(
       "open",
       `file://${resolve(folder, "runs", run, "output/index.html")}`,
