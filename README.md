@@ -2,7 +2,7 @@
 
 Several AI models get the same task, and every result is published. Visitors grade the results blind, then see the model, the time and the cost behind each one.
 
-The site is at https://theoklitosbam7.github.io/same-task/. It is static, and grades stay in the visitor's browser.
+The site is at https://theoklitosbam7.github.io/same-task/. It is static, and grades and guesses stay in the visitor's browser.
 
 ## Run it
 

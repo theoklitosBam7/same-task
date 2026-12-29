@@ -28,7 +28,18 @@ const runs = unsortedRuns.toSorted(
   (a, b) => a.durationSeconds - b.durationSeconds,
 );
 const judgePath = sitePath(`experiments/${experiment.id}/`);
+const names = runs
+  .map(({ code, name }) => ({ code, name }))
+  .sort((a, b) => a.name.localeCompare(b.name));
 const unique = (values: string[]) => [...new Set(values)].sort();
+
+/** The best reviewed runs first. A run without a grade counts as the lowest. */
+const reviewRank = ({ slug }: (typeof runs)[number]) =>
+  reviews.reduce((sum, { verdicts }) => {
+    const grade = verdicts[slug]?.grade;
+    return sum + (grade ? GRADES.indexOf(grade) : GRADES.length);
+  }, 0);
+const runsByReview = runs.toSorted((a, b) => reviewRank(a) - reviewRank(b));
 
 const measures = [
   {
@@ -56,11 +67,15 @@ const measures = [
 ---
 
 <Page
-  description={`The model, time and cost behind each ${outputNoun.one}.`}
+  description={`Guess which model made each ${outputNoun.one}, then see its time and cost.`}
   image={sitePath(`social/${experiment.id}.jpg`)}
   title={`Results: ${title} | Same Task`}
 >
-  <div class="wrap results" data-results-for={experiment.id}>
+  <div
+    class="wrap results"
+    data-output={outputNoun.one}
+    data-results-for={experiment.id}
+  >
     <section class="intro">
       <h1>Who made which {outputNoun.one}</h1>
       <p class="lead">
@@ -69,16 +84,31 @@ const measures = [
       </p>
       <div class="choice" data-ungraded>
         <p>
-          You have not graded any {outputNoun.many} yet. The names below will
-          spoil a blind comparison.
+          You have not graded any {outputNoun.many} yet. The names spoil a blind
+          comparison.
         </p>
-        <a class="action action-main" href={judgePath}>
-          Grade them first
-        </a>
+        <div class="buttons">
+          <button class="action" data-uncover-all hidden type="button">
+            Skip guessing and show all names
+          </button>
+          <a class="action action-main" href={judgePath}>
+            Grade them first
+          </a>
+        </div>
+      </div>
+      <div class="choice" data-ready-to-uncover hidden>
+        <p>
+          <span data-graded-count /> Guess who made each {outputNoun.one}, then
+          uncover the names. <a href={judgePath}>Change your grades</a>
+        </p>
+        <button class="action" data-uncover-all type="button">
+          Skip guessing and show all names
+        </button>
       </div>
       <p data-graded hidden>
         <span data-verdict /> <a href={judgePath}>Change your grades</a>
       </p>
+      <p data-score hidden />
     </section>
 
     <ol class="reveal" data-reveal>
@@ -103,14 +133,39 @@ const measures = [
                 <use />
               </svg>
             </span>
-            <strong translate="no">{run.name}</strong>
+            <span class="name">
+              <strong
+                aria-describedby={`guess-${run.code}`}
+                tabindex="-1"
+                translate="no"
+              >
+                {run.name}
+              </strong>
+              <select autocomplete="off" class="cover" data-guess>
+                <option disabled selected value="">
+                  Your guess
+                </option>
+                {names.map(({ code, name }) => (
+                  <option translate="no" value={code}>
+                    {name}
+                  </option>
+                ))}
+                <option value="unknown">I don’t know</option>
+              </select>
+            </span>
           </div>
-          <span class="soft">
-            {duration(run.durationSeconds)} min, {money(run.listCostUsd)}
-          </span>
-          <a class="evidence-link" href={`#${run.slug}`}>
-            Run details<span class="hidden-text"> for {run.name}</span>
-          </a>
+          <div class="facts">
+            <span class="soft">
+              {duration(run.durationSeconds)} min, {money(run.listCostUsd)}
+            </span>
+            <a class="evidence-link" href={`#${run.slug}`}>
+              Run details<span class="hidden-text"> for {run.name}</span>
+            </a>
+            <p class="outcome" data-outcome id={`guess-${run.code}`} />
+            <button class="action uncover" data-uncover disabled type="button">
+              Show name
+            </button>
+          </div>
         </li>
       ))}
     </ol>
@@ -132,6 +187,83 @@ const measures = [
       <div class="plot" data-bands></div>
       <p class="soft" data-axis-note></p>
     </section>
+
+    {reviews.length > 0 && (
+      <section>
+        <h2>What the reviewers thought</h2>
+        <p class="note" data-agreement hidden />
+        <div
+          aria-label="Grades from the reviewers"
+          class="scroll"
+          role="region"
+          tabindex="0"
+        >
+          <table class="opinions">
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th data-grade-column hidden>
+                  You
+                </th>
+                {reviews.map((review) => (
+                  <th>{review.by}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {runsByReview.map((run) => (
+                <tr data-opinions={run.code}>
+                  <th scope="row">{run.name}</th>
+                  <td data-grade-column data-own-grade={run.code} hidden />
+                  {reviews.map((review) => {
+                    const grade = review.verdicts[run.slug]?.grade;
+                    return (
+                      <td data-grade={grade} data-reviewer={review.by}>
+                        {grade ? (
+                          <span class="opinion">
+                            <svg aria-hidden="true" class="mark">
+                              <use href={`#mark-${grade}`} />
+                            </svg>
+                            {GRADE_LABELS[grade]}
+                          </span>
+                        ) : (
+                          "Not graded"
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div class="reviewers">
+          {reviews.map((review) => (
+            <div class="review">
+              <h3>{review.by}</h3>
+              {review.conflict && <p>{review.conflict}</p>}
+              <p>{review.method}</p>
+              <details>
+                <summary>Read its notes</summary>
+                <ul>
+                  {runsByReview
+                    .filter((run) => review.verdicts[run.slug])
+                    .map((run) => (
+                      <li>
+                        <strong>
+                          {run.name},{" "}
+                          {GRADE_LABELS[review.verdicts[run.slug].grade]}.
+                        </strong>{" "}
+                        {review.verdicts[run.slug].note}
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
 
     <section>
       <div class="heading">
@@ -313,38 +445,27 @@ const measures = [
       </div>
     </section>
 
-    {reviews.map((review) => (
-      <section>
-        <h2>What {review.by} thought</h2>
-        <div class="prose review">
-          {review.conflict && <p>{review.conflict}</p>}
-          <p>{review.method}</p>
-        </div>
-        <details>
-          <summary>Show its grades</summary>
-          {GRADES.map((grade) => (
-            <div class="graded">
-              <h3>{GRADE_LABELS[grade]}</h3>
-              <ul>
-                {runs
-                  .filter((run) => review.verdicts[run.slug]?.grade === grade)
-                  .map((run) => (
-                    <li>
-                      <strong>{run.name}.</strong>{" "}
-                      {review.verdicts[run.slug].note}{" "}
-                      <span class="soft" data-own-grade={run.code} />
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))}
-        </details>
-      </section>
-    ))}
-
     <LiveViewer hint={liveHint} noun={outputNoun.one} />
   </div>
 </Page>
+
+<script is:inline>
+  // If the script of this page fails, show everything, as without JavaScript.
+  addEventListener(
+    "error",
+    ({ target }) => {
+      const root = document.querySelector("[data-results-for]");
+      const isScript = target === window || target.tagName === "SCRIPT";
+      if (!isScript || "ready" in root.dataset) return;
+
+      root.dataset.ready = "";
+      for (const item of [root, ...root.querySelectorAll("[data-covered]")]) {
+        item.removeAttribute("data-covered");
+      }
+    },
+    true,
+  );
+</script>
 
 <script>
   import { showResults } from "@/scripts/results";
@@ -377,6 +498,107 @@ const measures = [
     background: var(--sheet);
   }
 
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  /* The script decides what is covered, so no name shows before that. */
+  :global(.has-js)
+    .results:not([data-ready])
+    :is(.choice, .reveal, .intro ~ section) {
+    visibility: hidden;
+  }
+
+  /* Everything below the cards names the models. */
+  .results[data-covered] > section:not(.intro) {
+    display: none;
+  }
+
+  .name {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* A strip of paper over the name, with the visitor's guess on it. */
+  .cover {
+    position: absolute;
+    inset: 50% 0 auto;
+    width: 100%;
+    height: 2.1rem;
+    margin: 0;
+    padding: 0 0.4rem;
+    border: 0;
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--table);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    translate: 0 -50%;
+    clip-path: inset(0 0 0 100%);
+    visibility: hidden;
+    cursor: pointer;
+  }
+
+  .cover:hover {
+    background: color-mix(in srgb, var(--ink) 84%, var(--table));
+  }
+
+  .cover:focus-visible {
+    outline-offset: -5px;
+  }
+
+  [data-covered] > .caption .cover {
+    clip-path: inset(0);
+    visibility: visible;
+  }
+
+  .facts {
+    position: relative;
+  }
+
+  .outcome {
+    font-size: 0.95rem;
+  }
+
+  /* Keeps the space for the answer. */
+  [data-covered] > .facts .outcome {
+    min-height: 1.55em;
+  }
+
+  .uncover {
+    position: absolute;
+    top: 0.3rem;
+    left: 0;
+    padding-block: 0.35rem;
+    font-size: 0.95rem;
+    visibility: hidden;
+  }
+
+  [data-covered] > .facts .uncover {
+    visibility: visible;
+  }
+
+  /* Time and cost are hints too. */
+  [data-covered] > .facts > :is(.soft, .evidence-link),
+  [data-covered] > .caption strong {
+    visibility: hidden;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Only a visitor's click moves a strip, not the first paint. */
+    .results[data-uncovering] .cover {
+      transition:
+        clip-path 0.45s cubic-bezier(0.6, 0, 0.2, 1),
+        visibility 0s 0.45s;
+      transition-delay:
+        calc(var(--turn, 0) * 90ms), calc(var(--turn, 0) * 90ms + 0.45s);
+    }
+  }
+
   .soft {
     color: var(--ink-soft);
     font-size: 0.95rem;
@@ -399,8 +621,14 @@ const measures = [
   }
 
   .evidence-link {
+    position: relative;
     margin-left: 0.7rem;
     font-size: 0.95rem;
+  }
+
+  /* Without this, the text of the last card in a row widens the page. */
+  .evidence-link .hidden-text {
+    right: 0;
   }
 
   .reveal strong {
@@ -678,19 +906,55 @@ const measures = [
     color: var(--ink-soft);
   }
 
-  .review {
-    display: grid;
-    gap: 0.6rem;
+  .opinions {
+    min-width: 0;
     margin-top: 1rem;
   }
 
-  .graded {
-    margin-bottom: 1.2rem;
+  .opinions thead th {
+    color: var(--ink-soft);
+    font-weight: 500;
   }
 
-  .graded ul {
-    max-width: 72ch;
+  .opinions :global(.opinion) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .opinions :global(.mark) {
+    flex: none;
+    width: 1.1rem;
+    height: 1.1rem;
+    stroke: var(--ink-soft);
+    stroke-width: 10;
+  }
+
+  /* The red pencil is the visitor's. */
+  .opinions [data-own-grade] :global(.mark) {
+    stroke: var(--pencil);
+  }
+
+  .reviewers {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1.6rem 3rem;
+    margin-top: 1.8rem;
+  }
+
+  .review {
+    display: grid;
+    gap: 0.6rem;
+    max-width: 66ch;
+    align-content: start;
+  }
+
+  .review ul {
     padding-left: 1.2rem;
+  }
+
+  .review li + li {
+    margin-top: 0.5rem;
   }
 
   @media (max-width: 40rem) {
@@ -700,8 +964,18 @@ const measures = [
     }
 
     .caption {
+      flex-wrap: wrap;
       gap: 0.5rem;
+      padding-top: 0.6rem;
       line-height: 1.2;
+    }
+
+    /* The name gets its own row, so that a guess fits on the strip. */
+    .name {
+      display: flex;
+      flex-basis: 100%;
+      align-items: center;
+      min-height: 2.1rem;
     }
 
     .reveal strong {
@@ -716,6 +990,20 @@ const measures = [
     tbody th {
       min-width: 8.5rem;
       white-space: normal;
+    }
+
+    /* All the grades fit beside each other. */
+    .opinions {
+      font-size: 0.9rem;
+    }
+
+    .opinions :is(th, td) {
+      min-width: 0;
+      padding-right: 0.5rem;
+    }
+
+    .opinions :global(.opinion) {
+      gap: 0.3rem;
     }
   }
 </style>

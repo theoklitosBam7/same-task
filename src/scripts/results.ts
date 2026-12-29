@@ -1,7 +1,7 @@
 import { type Grade, GRADE_LABELS, GRADES } from "@/lib/grades";
 import { duration, money } from "@/lib/format";
 import { letterFor } from "@/lib/letters";
-import { loadJudgement, showMark } from "@/scripts/grades";
+import { loadJudgement, saveJudgement, showMark } from "@/scripts/grades";
 import { createLiveViewer } from "@/scripts/live";
 
 type Axis = "cost" | "time";
@@ -23,23 +23,198 @@ const TICK_LABELS: Record<Axis, (value: number) => string> = {
 };
 
 export function showResults(root: HTMLElement): void {
-  const rows = [...root.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+  const rows = [...root.querySelectorAll<HTMLTableRowElement>("tr[data-code]")];
   const codes = rows.map((row) => row.dataset.code!);
-  const { grades, order } = loadJudgement(root.dataset.resultsFor!, codes);
+  const experiment = root.dataset.resultsFor!;
+  const judgement = loadJudgement(experiment, codes);
+  const { grades, order } = judgement;
   const hasGrades = Object.keys(grades).length > 0;
+  // The grading page must show the letters that are on the cards here.
+  saveJudgement(experiment, judgement);
+  showLetters(root, grades, order);
 
   if (hasGrades) {
     root.querySelector<HTMLElement>("[data-ungraded]")!.hidden = true;
-    root.querySelector<HTMLElement>("[data-graded]")!.hidden = false;
     root.querySelector("[data-verdict]")!.textContent = verdict(rows, grades);
     showOwnGrades(root, grades);
-    showLetters(root, grades, order);
+    showAgreement(root, grades);
     showGradeColumn(root, rows, grades);
     startPlot(root, rows, grades);
   }
   startTable(root, rows, grades);
-  openLinkedRun(root);
+  const uncoverAll = startCovers(root, experiment, grades);
+  openLinkedRun(root, uncoverAll);
   startLiveLinks(root);
+  root.dataset.ready = "";
+}
+
+const uncoveredKey = (experiment: string): string =>
+  `same-task-uncovered:${experiment}`;
+const guessesKey = (experiment: string): string =>
+  `same-task-guesses:${experiment}`;
+
+/** The guess of a visitor who does not want to name a model. */
+const NO_GUESS = "unknown";
+
+function load(key: string): unknown {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    // Storage is blocked or damaged, so this visit starts from nothing.
+    return null;
+  }
+}
+
+/** The codes of the runs whose names this visitor has seen. */
+function loadUncovered(experiment: string): Set<string> {
+  const saved = load(uncoveredKey(experiment));
+  return new Set(Array.isArray(saved) ? saved : []);
+}
+
+/** The code of the run that the visitor named, for each run. */
+function loadGuesses(
+  experiment: string,
+  codes: string[],
+): Record<string, string> {
+  // A saved guess can name a run that is no longer published.
+  const guesses = Object.entries(load(guessesKey(experiment)) ?? {}).filter(
+    ([, guess]) => guess === NO_GUESS || codes.includes(guess),
+  );
+  return Object.fromEntries(guesses);
+}
+
+function save(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Without storage, this lasts until the page closes.
+  }
+}
+
+/** Keeps each name under a strip until the visitor guesses it and takes the strip off. Returns a function that takes off every strip. */
+function startCovers(
+  root: HTMLElement,
+  experiment: string,
+  grades: Record<string, Grade>,
+): () => void {
+  const find = <T extends HTMLElement>(selector: string): T =>
+    root.querySelector<T>(selector)!;
+  const output = root.dataset.output!;
+  const cards = new Map(
+    [...root.querySelectorAll<HTMLElement>("[data-reveal] > [data-code]")].map(
+      (card) => [card.dataset.code!, card],
+    ),
+  );
+  const codes = [...cards.keys()];
+  const seen = loadUncovered(experiment);
+  const guesses = loadGuesses(experiment, codes);
+  const graded = Object.keys(grades).length;
+  find("[data-graded-count]").textContent =
+    `You graded ${graded} of ${codes.length}.`;
+
+  function showState(): void {
+    for (const [code, card] of cards) {
+      showCard(card, output, !seen.has(code), guesses[code]);
+      // A name that is already on the page is no longer a possible guess.
+      for (const option of card.querySelector<HTMLSelectElement>(
+        "[data-guess]",
+      )!.options) {
+        option.disabled = option.value === "" || seen.has(option.value);
+      }
+    }
+
+    const isCovered = codes.some((code) => !seen.has(code));
+    root.toggleAttribute("data-covered", isCovered);
+    find("[data-ungraded] [data-uncover-all]").hidden = !isCovered;
+    find("[data-ready-to-uncover]").hidden = !isCovered || graded === 0;
+    find("[data-graded]").hidden = isCovered || graded === 0;
+
+    // Without an open guess, there is nothing to skip.
+    const isReady = codes.every((code) => seen.has(code) || guesses[code]);
+    for (const button of root.querySelectorAll("[data-uncover-all]")) {
+      button.textContent = isReady
+        ? "Show all names"
+        : "Skip guessing and show all names";
+    }
+    find("[data-ready-to-uncover] [data-uncover-all]").classList.toggle(
+      "action-main",
+      isReady,
+    );
+
+    const guessed = codes.filter((code) => cards.has(guesses[code]));
+    const right = guessed.filter((code) => guesses[code] === code);
+    find("[data-score]").hidden = isCovered || guessed.length === 0;
+    find("[data-score]").textContent =
+      `Models you guessed right: ${right.length} of ${guessed.length}.`;
+  }
+
+  function uncover(chosen: string[]): void {
+    root.dataset.uncovering = "";
+    chosen.forEach((code, turn) => {
+      cards.get(code)!.style.setProperty("--turn", String(turn));
+      seen.add(code);
+    });
+    save(uncoveredKey(experiment), [...seen]);
+    showState();
+    // The button that had the focus is gone.
+    cards
+      .get(chosen[0])!
+      .querySelector("strong")!
+      .focus({ preventScroll: true });
+  }
+
+  for (const [code, card] of cards) {
+    const guess = card.querySelector<HTMLSelectElement>("[data-guess]")!;
+    guess.addEventListener("change", () => {
+      guesses[code] = guess.value;
+      save(guessesKey(experiment), guesses);
+      showState();
+    });
+    card
+      .querySelector("[data-uncover]")!
+      .addEventListener("click", () => uncover([code]));
+  }
+  for (const button of root.querySelectorAll("[data-uncover-all]")) {
+    button.addEventListener("click", () =>
+      uncover(codes.filter((code) => !seen.has(code))),
+    );
+  }
+  showState();
+
+  return () => {
+    for (const code of codes) seen.add(code);
+    showState();
+  };
+}
+
+function showCard(
+  card: HTMLElement,
+  output: string,
+  isCovered: boolean,
+  guess = "",
+): void {
+  const letter = card.querySelector("[data-letter]")!.textContent;
+  const { liveName } =
+    card.querySelector<HTMLElement>("[data-live-name]")!.dataset;
+  const list = card.querySelector<HTMLSelectElement>("[data-guess]")!;
+  const button = card.querySelector<HTMLButtonElement>("[data-uncover]")!;
+  card.toggleAttribute("data-covered", isCovered);
+  card.querySelector("img")!.alt = isCovered
+    ? `Open ${output} ${letter}`
+    : `Open the ${output} by ${liveName}`;
+  list.value = guess;
+  list.setAttribute("aria-label", `Your guess for ${output} ${letter}`);
+  button.disabled = list.value === "";
+  button.setAttribute("aria-label", `Show name of ${output} ${letter}`);
+
+  const hasGuess = list.value !== "" && list.value !== NO_GUESS;
+  const isRight = list.value === card.dataset.code;
+  card.querySelector("[data-outcome]")!.textContent =
+    isCovered || !hasGuess
+      ? ""
+      : isRight
+        ? "You guessed right"
+        : `You guessed ${list.selectedOptions[0].text}`;
 }
 
 /** One or two sentences about the results with the visitor's best grade. */
@@ -70,12 +245,51 @@ function verdict(
     : `${start} ${cheapest.dataset.name} was the cheapest of them (${cost}), and ${fastest.dataset.name} was the fastest (${time}).`;
 }
 
-/** Puts the visitor's grade beside each grade from a reviewer. */
+/** Puts the visitor's grade beside the grades from the reviewers. */
 function showOwnGrades(root: HTMLElement, grades: Record<string, Grade>): void {
-  for (const note of root.querySelectorAll<HTMLElement>("[data-own-grade]")) {
-    const grade = grades[note.dataset.ownGrade!];
-    if (grade) note.textContent = `You: ${GRADE_LABELS[grade]}.`;
+  for (const cell of root.querySelectorAll<HTMLElement>("[data-own-grade]")) {
+    const grade = grades[cell.dataset.ownGrade!];
+    if (!grade) {
+      cell.textContent = "Not graded";
+      continue;
+    }
+    const opinion = document.createElement("span");
+    const mark = root
+      .querySelector(".tag .mark")!
+      .cloneNode(true) as SVGElement;
+    opinion.className = "opinion";
+    showMark(mark, grade);
+    opinion.append(mark, GRADE_LABELS[grade]);
+    cell.replaceChildren(opinion);
   }
+}
+
+/** Says how often each reviewer gave the same grade as the visitor. */
+function showAgreement(root: HTMLElement, grades: Record<string, Grade>): void {
+  const text = root.querySelector<HTMLElement>("[data-agreement]");
+  if (!text) return;
+
+  const counts = new Map<string, { same: number; shared: number }>();
+  for (const row of root.querySelectorAll<HTMLElement>("[data-opinions]")) {
+    const own = grades[row.dataset.opinions!];
+    if (!own) continue;
+    for (const cell of row.querySelectorAll<HTMLElement>(
+      "[data-reviewer][data-grade]",
+    )) {
+      const name = cell.dataset.reviewer!;
+      const count = counts.get(name) ?? { same: 0, shared: 0 };
+      count.shared += 1;
+      if (cell.dataset.grade === own) count.same += 1;
+      counts.set(name, count);
+    }
+  }
+  text.textContent = [...counts]
+    .map(
+      ([name, { same, shared }]) =>
+        `${name} gave the same grade as you to ${same} of ${shared}.`,
+    )
+    .join(" ");
+  text.hidden = counts.size === 0;
 }
 
 function startLiveLinks(root: HTMLElement): void {
@@ -85,7 +299,13 @@ function startLiveLinks(root: HTMLElement): void {
   )) {
     link.addEventListener("click", (event) => {
       event.preventDefault();
-      live.open(link.href, link.dataset.liveName!);
+      const card = link.closest<HTMLElement>("[data-code]")!;
+      if ("covered" in card.dataset) {
+        const letter = card.querySelector("[data-letter]")!.textContent;
+        live.open(link.href, letter, true);
+      } else {
+        live.open(link.href, link.dataset.liveName!);
+      }
     });
   }
 }
@@ -257,7 +477,7 @@ function startTable(
   rows: HTMLTableRowElement[],
   grades: Record<string, Grade>,
 ): void {
-  const body = root.querySelector("tbody")!;
+  const body = rows[0].parentElement!;
   const filters = [
     ...root.querySelectorAll<HTMLSelectElement>("[data-filter]"),
   ];
@@ -311,12 +531,18 @@ function startTable(
 }
 
 /** Opens the run that a link such as #gpt-6-luna points to. */
-function openLinkedRun(root: HTMLElement): void {
+function openLinkedRun(root: HTMLElement, uncoverAll: () => void): void {
   const open = (): void => {
     const target = document.getElementById(location.hash.slice(1));
-    if (target instanceof HTMLDetailsElement && root.contains(target)) {
-      target.open = true;
+    if (!(target instanceof HTMLDetailsElement && root.contains(target))) {
+      return;
     }
+    target.open = true;
+    if (!root.hasAttribute("data-covered")) return;
+
+    // The link already names its model. The browser could not scroll to a hidden run.
+    uncoverAll();
+    target.scrollIntoView();
   };
   addEventListener("hashchange", open);
   open();
