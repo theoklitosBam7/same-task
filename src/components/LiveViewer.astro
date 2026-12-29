@@ -81,7 +81,8 @@ const { canGrade = false, hint, noun } = Astro.props;
     width: 100%;
     height: 100%;
     border: 0;
-    background: var(--sheet);
+    /* The browser's own page color, which the previews show around a small result. */
+    background: Canvas;
     /* Some results follow the theme. The previews show them dark. See capture.ts. */
     color-scheme: dark;
   }
