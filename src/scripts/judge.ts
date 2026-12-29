@@ -1,6 +1,11 @@
 import { type Grade, GRADES } from "@/lib/grades";
 import { letterFor } from "@/lib/letters";
-import { loadJudgement, saveJudgement, showMark } from "@/scripts/grades";
+import {
+  describeResult,
+  loadJudgement,
+  saveJudgement,
+  showMark,
+} from "@/scripts/grades";
 import { createLiveViewer } from "@/scripts/live";
 
 type Target = "live" | "main" | "second";
@@ -63,7 +68,7 @@ export function startJudging(root: HTMLElement): void {
     showMark(item.querySelector<SVGElement>(".mark")!, grade, isNew);
     tile.setAttribute(
       "aria-label",
-      `${output} ${letterOf(code)}, ${grade ? `graded ${grade}` : "not graded"}`,
+      describeResult(output, letterOf(code), grade),
     );
     if (code === shown.main) tile.setAttribute("aria-current", "true");
     else tile.removeAttribute("aria-current");
@@ -90,7 +95,15 @@ export function startJudging(root: HTMLElement): void {
       : `${graded} of ${items.size} graded`;
     find("[data-clear]").hidden = graded === 0;
     results.textContent = graded > 0 ? "See results" : "Skip to the results";
-    find("[data-next]").textContent = isDone ? "See results" : `Next ${output}`;
+    // When all have a grade, the button beside the grades leads to the results.
+    results.hidden = isDone;
+
+    const next = find("[data-next]");
+    next.textContent = isDone ? "See results" : `Next ${output}`;
+    next.classList.toggle(
+      "action-main",
+      isDone || shown.main in judgement.grades,
+    );
   }
 
   function showPane(name: "main" | "second"): void {

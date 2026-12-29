@@ -47,6 +47,15 @@ export function saveJudgement(experiment: string, judgement: Judgement): void {
   }
 }
 
+/** The name of a result for screen readers, such as "deck A, graded good". */
+export function describeResult(
+  output: string,
+  letter: string,
+  grade?: Grade,
+): string {
+  return `${output} ${letter}, ${grade ? `graded ${grade}` : "not graded"}`;
+}
+
 export function showMark(mark: SVGElement, grade?: Grade, isNew = false): void {
   mark.toggleAttribute("hidden", !grade);
   mark.classList.toggle("is-new", isNew);
